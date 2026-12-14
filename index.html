@@ -1351,57 +1351,122 @@ function gerenciarAcesso30Dias(user){
   const email = (user.email || '').toLowerCase().trim();
   const uid = user.uid;
 
-  const refConfig = doc(db, 'configuracoes', uid);
+  const refUid = doc(db, 'usuarios', uid);
+  const refEmail = doc(db, 'usuarios', email);
+  const refAssinatura = doc(db, 'assinaturas', email);
 
-  unsubAssinatura = onSnapshot(refConfig, async snap=>{
+  let ultimoLoginGravado = false;
+  let inicializando = false;
+
+  function aplicarEstadoAcesso(dados, sourceRef){
     const agora = new Date();
-    const dados = snap.exists() ? snap.data() : {};
-
-    // Define data de expiração (se ainda não existir, cria +30 dias)
-    let dataExp;
-    if(dados.dataExpiracao){
-      dataExp = new Date(dados.dataExpiracao);
-    } else {
-      dataExp = new Date(agora.getTime() + (30 * 24 * 60 * 60 * 1000));
-    }
+    const dataExp = new Date(dados.dataExpiracao);
+    if(isNaN(dataExp.getTime())) return;
 
     const diffMs = dataExp.getTime() - agora.getTime();
     const diasRestantes = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
 
-    const dadosAtualizados = {
-      email: email,
-      uid: uid,
-      status: 'ativo',
-      statusAssinatura: 'ativo',
-      dataInicioAcesso: dados.dataInicioAcesso || agora.toISOString(),
-      dataExpiracao: dataExp.toISOString(),
-      diasRestantes: diasRestantes,
-      ultimoLogin: agora.toISOString()
-    };
+    // Atualiza apenas diasRestantes / ultimoLogin quando necessário, sem sobrescrever dataExpiracao!
+    if(!ultimoLoginGravado || dados.diasRestantes !== diasRestantes){
+      ultimoLoginGravado = true;
+      const patch = {
+        diasRestantes: diasRestantes,
+        ultimoLogin: agora.toISOString(),
+        email: email,
+        uid: uid
+      };
+      updateDoc(sourceRef, patch).catch(()=>{});
+    }
 
-    // Grava SEMPRE na coleção 'usuarios' (por email e uid) e em 'configuracoes'
-    Promise.allSettled([
-      setDoc(doc(db, 'usuarios', email), dadosAtualizados, { merge: true }),
-      setDoc(doc(db, 'usuarios', uid), dadosAtualizados, { merge: true }),
-      setDoc(doc(db, 'assinaturas', email), dadosAtualizados, { merge: true }),
-      setDoc(refConfig, dadosAtualizados, { merge: true })
-    ]).then(res=>{
-      console.log('[Assinatura] Dados salvos em usuarios e configuracoes:', res);
-    }).catch(err=>{
-      console.warn('[Assinatura] Erro ao gravar:', err);
-    });
-
-    // Se venceu os 30 dias:
     if(agora > dataExp && dados.status !== 'ativo_vitalicio'){
       bloquearAcesso(user, dataExp);
     } else {
       liberarAcesso(user, diasRestantes, dataExp);
     }
-  }, err=>{
-    console.warn('[Assinatura] Erro no listener:', err);
-    const expPadrao = new Date(Date.now() + (30 * 24 * 60 * 60 * 1000));
-    liberarAcesso(user, 30, expPadrao);
-  });
+  }
+
+  async function inicializarSeNecessario(){
+    if(inicializando) return;
+    inicializando = true;
+    try {
+      const [sUid, sEmail, sAss] = await Promise.all([
+        getDoc(refUid).catch(()=>null),
+        getDoc(refEmail).catch(()=>null),
+        getDoc(refAssinatura).catch(()=>null)
+      ]);
+
+      const docExistente = [
+        { snap: sUid, ref: refUid },
+        { snap: sEmail, ref: refEmail },
+        { snap: sAss, ref: refAssinatura }
+      ].find(item => item.snap && item.snap.exists() && item.snap.data()?.dataExpiracao);
+
+      if(docExistente){
+        aplicarEstadoAcesso(docExistente.snap.data(), docExistente.ref);
+        return;
+      }
+
+      // Primeiro acesso (ou conta antiga sem dataExpiracao): cria +30 dias uma única vez
+      const agora = new Date();
+      const dataExp = new Date(agora.getTime() + (30 * 24 * 60 * 60 * 1000));
+      const dadosIniciais = {
+        email: email,
+        uid: uid,
+        status: 'ativo',
+        statusAssinatura: 'ativo',
+        dataInicioAcesso: agora.toISOString(),
+        dataExpiracao: dataExp.toISOString(),
+        diasRestantes: 30,
+        ultimoLogin: agora.toISOString()
+      };
+
+      await Promise.allSettled([
+        setDoc(refUid, dadosIniciais, { merge: true }),
+        setDoc(refEmail, dadosIniciais, { merge: true }),
+        setDoc(refAssinatura, dadosIniciais, { merge: true })
+      ]);
+
+      ultimoLoginGravado = true;
+      liberarAcesso(user, 30, dataExp);
+    } catch(err){
+      console.warn('[Assinatura] Erro ao inicializar:', err);
+      const expPadrao = new Date(Date.now() + (30 * 24 * 60 * 60 * 1000));
+      liberarAcesso(user, 30, expPadrao);
+    }
+  }
+
+  // Escuta alterações em tempo real nos documentos de acesso (usuarios/{uid}, usuarios/{email}, assinaturas/{email})
+  // Se você editar dataExpiracao ou status no Console do Firebase ou pelo Apps Script, aplica na hora sem sobrescrever!
+  const unsub1 = onSnapshot(refUid, snap=>{
+    if(snap.exists() && snap.data()?.dataExpiracao){
+      aplicarEstadoAcesso(snap.data(), refUid);
+    } else {
+      inicializarSeNecessario();
+    }
+  }, ()=>inicializarSeNecessario());
+
+  const unsub2 = onSnapshot(refEmail, snap=>{
+    if(snap.exists() && snap.data()?.dataExpiracao){
+      // Se o documento por email foi atualizado externamente (ex: Apps Script), reflete no estado atual
+      if(snap.metadata && !snap.metadata.hasPendingWrites){
+        aplicarEstadoAcesso(snap.data(), refEmail);
+      }
+    }
+  }, ()=>{});
+
+  const unsub3 = onSnapshot(refAssinatura, snap=>{
+    if(snap.exists() && snap.data()?.dataExpiracao){
+      if(snap.metadata && !snap.metadata.hasPendingWrites){
+        aplicarEstadoAcesso(snap.data(), refAssinatura);
+      }
+    }
+  }, ()=>{});
+
+  unsubAssinatura = ()=>{
+    try{ unsub1(); }catch(e){}
+    try{ unsub2(); }catch(e){}
+    try{ unsub3(); }catch(e){}
+  };
 }
 
 window.fazerLogout = ()=>{
@@ -3697,7 +3762,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=6', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=7', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
