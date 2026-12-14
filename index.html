@@ -1112,7 +1112,7 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, addDoc, onSnapshot, query, doc, deleteDoc, updateDoc, setDoc, where,
   getDoc, getDocs, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -1130,14 +1130,16 @@ const firebaseConfig = {
   appId: "1:970384416630:web:ad63ca5cf40de153dda457"
 };
 
-const app = initializeApp(firebaseConfig);
-const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-});
-const auth = getAuth(app);
-
 const urlParams = new URLSearchParams(window.location.search);
 const STUDIO_SLUG_PARAM = (urlParams.get('studio') || '').trim().toLowerCase();
+
+const app = initializeApp(firebaseConfig);
+const db = STUDIO_SLUG_PARAM
+  ? getFirestore(app)
+  : initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+    });
+const auth = getAuth(app);
 
 const TAXA_EMPRESA = 1.05;
 let usuarioLogado = null;
@@ -3675,9 +3677,14 @@ window.pbEnviarSolicitacao = async function(e){
   btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
   btn.disabled = true;
 
+  const comTimeout = (promise, ms = 15000) => Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Tempo limite excedido. Verifique sua conexão e tente novamente.')), ms))
+  ]);
+
   try {
     // Revalidação final contra ocupação atual antes de gravar
-    const ocupadosAtuais = await buscarIntervalosOcupados(pbState.uid, pbState.dataSelecionada);
+    const ocupadosAtuais = await comTimeout(buscarIntervalosOcupados(pbState.uid, pbState.dataSelecionada));
     const livresAtuais = calcularSlotsLivres(pbState.dataSelecionada, ocupadosAtuais);
     if(!livresAtuais.includes(pbState.horaSelecionada)){
       alert('Ops! Esse horário acabou de ser reservado. Por favor, escolha outro horário disponível.');
@@ -3693,16 +3700,16 @@ window.pbEnviarSolicitacao = async function(e){
     const expiraEm = Timestamp.fromDate(new Date(agoraMs + 24 * 60 * 60 * 1000));
 
     // 1. Segura o horário em reservasPendentes (sem dados pessoais)
-    const refRes = await addDoc(collection(db, 'publicProfiles', pbState.uid, 'reservasPendentes'), {
+    const refRes = await comTimeout(addDoc(collection(db, 'publicProfiles', pbState.uid, 'reservasPendentes'), {
       data: pbState.dataSelecionada,
       inicioMin,
       fimMin,
       expiraEm
-    });
+    }));
 
     // 2. Grava a solicitação na conta da dona
     const statusInicial = pbState.perfil.confirmacaoAutomatica ? 'agendado' : 'pendente';
-    await addDoc(collection(db, 'users', pbState.uid, 'solicitacoesAgendamento'), {
+    await comTimeout(addDoc(collection(db, 'users', pbState.uid, 'solicitacoesAgendamento'), {
       origem: 'link_publico',
       status: statusInicial,
       clienteNome: nome,
@@ -3722,7 +3729,7 @@ window.pbEnviarSolicitacao = async function(e){
       criadoEm: serverTimestamp(),
       expiraEm,
       reservaId: refRes.id
-    });
+    }));
 
     historico.push(agoraMs);
     localStorage.setItem(spamKey, JSON.stringify(historico));
@@ -3757,7 +3764,8 @@ window.pbEnviarSolicitacao = async function(e){
     `;
   } catch(err){
     console.error('[PublicBooking] Erro ao enviar:', err);
-    alert('Não foi possível enviar sua solicitação. Tente novamente.');
+    const detalhe = err && err.message ? `\n(${err.message})` : '';
+    alert(`Não foi possível enviar sua solicitação. Tente novamente.${detalhe}`);
     btn.innerHTML = orig;
     btn.disabled = false;
   }
@@ -3785,7 +3793,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=9', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=10', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
