@@ -1733,6 +1733,23 @@ function atualizarBoxLinkPublico(slug){
 document.getElementById('pubWhatsapp')?.addEventListener('input', e=>{
   e.target.value = formatarTelefone(e.target.value);
 });
+document.getElementById('pubAgendamentoAtivo')?.addEventListener('change', async e=>{
+  if(!usuarioLogado) return;
+  const ativo = !!e.target.checked;
+  dados.config.agendamentoAtivo = ativo;
+  try {
+    await setDoc(doc(db, 'configuracoes', usuarioLogado.uid), { agendamentoAtivo: ativo }, { merge: true });
+    if(dados.config.slug){
+      await sincronizarPerfilPublico();
+      if(ativo){
+        await sincronizarTodosServicosPublicos();
+        await sincronizarOcupacaoFutura();
+      }
+    }
+  } catch(err){
+    console.warn('[PublicProfile] Erro ao alternar agendamentoAtivo:', err);
+  }
+});
 document.getElementById('pubSlugInput')?.addEventListener('input', e=>{
   const norm = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
   if(e.target.value !== norm) e.target.value = norm;
@@ -3768,7 +3785,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=8', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=9', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
