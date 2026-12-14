@@ -3197,6 +3197,484 @@ window.gerarPDFClientes = function(){
 /* ---------- INIT ---------- */
 document.getElementById('agendamentoData').min = hojeLocal();
 
+/* ---------- PÁGINA PÚBLICA DE AGENDAMENTO (?studio=slug) ---------- */
+let pbIniciado = false;
+let pbState = {
+  uid: '',
+  perfil: null,
+  servicos: [],
+  selecionados: [],
+  dataSelecionada: '',
+  horaSelecionada: '',
+  horariosLivres: []
+};
+
+function getAgoraSaoPaulo(){
+  const fmtParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+    hour12: false
+  }).formatToParts(new Date());
+  const map = {};
+  fmtParts.forEach(p => { map[p.type] = p.value; });
+  const hora = map.hour === '24' ? '00' : map.hour;
+  const isoData = `${map.year}-${map.month}-${map.day}`;
+  const minDoDia = (parseInt(hora, 10) * 60) + parseInt(map.minute, 10);
+  return { isoData, minDoDia, year: parseInt(map.year, 10), month: parseInt(map.month, 10), day: parseInt(map.day, 10) };
+}
+
+function adicionarDiasIso(iso, dias){
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + dias));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2,'0')}-${String(dt.getUTCDate()).padStart(2,'0')}`;
+}
+
+function diaSemanaIso(iso){
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+function formatarDuracao(min){
+  const m = parseInt(min, 10) || 0;
+  if(m < 60) return `${m}min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r === 0 ? `${h}h` : `${h}h ${r}min`;
+}
+
+async function iniciarPaginaPublica(slug){
+  if(pbIniciado) return;
+  pbIniciado = true;
+
+  const cont = document.getElementById('pbConteudo');
+  try {
+    const slugSnap = await getDoc(doc(db, 'slugs', slug));
+    if(!slugSnap.exists()){
+      document.getElementById('pbStudioNome').innerText = 'Estúdio não encontrado';
+      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+        <i class="fas fa-spa" style="font-size:2rem;color:var(--primary);opacity:.5;margin-bottom:10px"></i>
+        <h3 style="margin-bottom:6px">Link inválido ou indisponível</h3>
+        <p style="font-size:.86rem;color:var(--text-soft)">Verifique o endereço com a profissional e tente novamente.</p>
+      </div>`;
+      return;
+    }
+
+    const uid = slugSnap.data().uid;
+    const perfSnap = await getDoc(doc(db, 'publicProfiles', uid));
+    if(!perfSnap.exists()){
+      document.getElementById('pbStudioNome').innerText = 'Estúdio indisponível';
+      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+        <p style="font-size:.86rem;color:var(--text-soft)">Este estúdio ainda não concluiu a configuração do agendamento online.</p>
+      </div>`;
+      return;
+    }
+
+    const perfil = perfSnap.data();
+    pbState.uid = uid;
+    pbState.perfil = perfil;
+
+    document.title = `${perfil.nomeStudio || 'Agendamento'} — My Studio Pro`;
+    document.getElementById('pbStudioNome').innerText = perfil.nomeStudio || 'Estúdio';
+    if(perfil.nomeDona){
+      const dEl = document.getElementById('pbStudioDona');
+      dEl.innerText = perfil.nomeDona;
+      dEl.style.display = 'block';
+    }
+    if(perfil.descricaoCurta){
+      const descEl = document.getElementById('pbStudioDesc');
+      descEl.innerText = perfil.descricaoCurta;
+      descEl.style.display = 'block';
+    }
+    if(perfil.logoUrl){
+      document.getElementById('pbLogo').innerHTML = `<img src="${perfil.logoUrl}" alt="logo">`;
+    }
+
+    if(!perfil.agendamentoAtivo){
+      const waBtn = perfil.whatsappStudio
+        ? `<a href="https://wa.me/${perfil.whatsappStudio}?text=${encodeURIComponent('Olá! Gostaria de agendar um horário.')}" target="_blank" class="btn btn-primary btn-block" style="text-decoration:none;margin-top:14px"><i class="fab fa-whatsapp"></i> Falar no WhatsApp do estúdio</a>`
+        : '';
+      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+        <i class="fas fa-pause-circle" style="font-size:2rem;color:var(--gold);margin-bottom:10px"></i>
+        <h3 style="margin-bottom:6px">Agendamento online pausado</h3>
+        <p style="font-size:.86rem;color:var(--text-2);line-height:1.5">
+          No momento o agendamento online está pausado. Entre em contato diretamente pelo WhatsApp para verificar horários.
+        </p>
+        ${waBtn}
+      </div>`;
+      return;
+    }
+
+    const servSnap = await getDocs(collection(db, 'publicProfiles', uid, 'servicosPublicos'));
+    const listaServ = [];
+    servSnap.forEach(d => {
+      const s = d.data();
+      if(s.ativo !== false) listaServ.push({ id: d.id, ...s });
+    });
+    listaServ.sort((a,b) => (a.ordem ?? 9999) - (b.ordem ?? 9999) || String(a.nome).localeCompare(String(b.nome)));
+    pbState.servicos = listaServ;
+
+    if(!listaServ.length){
+      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+        <p style="font-size:.86rem;color:var(--text-soft)">Nenhum serviço disponível para agendamento online no momento.</p>
+      </div>`;
+      return;
+    }
+
+    renderPbEtapas();
+  } catch(err){
+    console.error('[PublicBooking] Erro:', err);
+    cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+      <p style="font-size:.86rem;color:var(--danger)">Não foi possível carregar a agenda. Tente atualizar a página.</p>
+    </div>`;
+  }
+}
+
+function getPbTotais(){
+  const valorTotal = pbState.selecionados.reduce((a,s)=>a + (Number(s.preco)||0), 0);
+  const duracaoTotalMin = pbState.selecionados.reduce((a,s)=>a + (parseInt(s.duracaoMin,10)||0), 0);
+  return { valorTotal, duracaoTotalMin };
+}
+
+function renderPbEtapas(){
+  const cont = document.getElementById('pbConteudo');
+  const { valorTotal, duracaoTotalMin } = getPbTotais();
+
+  // 1. Catálogo de serviços
+  const servHtml = pbState.servicos.map(s => {
+    const sel = pbState.selecionados.some(x => x.id === s.id);
+    return `<div class="pb-service-item ${sel ? 'selected' : ''}" onclick="pbToggleServico('${s.id}')">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600;font-size:.94rem;color:var(--text)">${esc(s.nome)}</div>
+        ${s.descricaoPublica ? `<div style="font-size:.76rem;color:var(--text-soft);margin-top:2px">${esc(s.descricaoPublica)}</div>` : ''}
+        <div style="font-size:.75rem;color:var(--text-2);margin-top:4px"><i class="far fa-clock"></i> ${formatarDuracao(s.duracaoMin)}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:700;color:var(--primary-dark);font-size:.95rem">${fmt(s.preco)}</div>
+        <div style="font-size:.72rem;margin-top:4px;color:${sel ? 'var(--primary-dark)' : 'var(--text-soft)'}">
+          ${sel ? '<i class="fas fa-check-circle"></i> Selecionado' : 'Selecionar'}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // 2. Dias disponíveis
+  const sp = getAgoraSaoPaulo();
+  const maxDias = Math.max(1, parseInt(pbState.perfil.antecedenciaMaximaDias, 10) || 30);
+  const bloqueados = Array.isArray(pbState.perfil.diasBloqueados) ? pbState.perfil.diasBloqueados : [];
+  const horariosTrab = pbState.perfil.horariosTrabalho || {};
+  const diasDisponiveis = [];
+
+  for(let i=0; i<=maxDias; i++){
+    const iso = adicionarDiasIso(sp.isoData, i);
+    if(bloqueados.includes(iso)) continue;
+    const dw = diaSemanaIso(iso);
+    const faixas = horariosTrab[dw] || horariosTrab[String(dw)] || [];
+    if(!faixas.length) continue;
+    const [yy, mm, dd] = iso.split('-');
+    const weekShort = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][dw];
+    diasDisponiveis.push({ iso, label: `${dd}/${mm}`, week: i===0 ? 'Hoje' : weekShort });
+  }
+
+  const diasHtml = diasDisponiveis.length
+    ? `<div class="pb-day-grid">${diasDisponiveis.map(d => `
+        <div class="pb-day-pill ${pbState.dataSelecionada === d.iso ? 'selected' : ''}" onclick="pbSelecionarDia('${d.iso}')">
+          <div class="d-week">${d.week}</div>
+          <div class="d-num">${d.label}</div>
+        </div>
+      `).join('')}</div>`
+    : '<p style="font-size:.84rem;color:var(--text-soft)">Nenhum dia disponível no período configurado.</p>';
+
+  cont.innerHTML = `
+    <div class="pb-card">
+      <div class="pb-step-title"><span class="tag tag-rose">1</span> Escolha o(s) serviço(s)</div>
+      <div class="pb-step-sub">Você pode combinar mais de um serviço no mesmo horário.</div>
+      ${servHtml}
+      ${pbState.selecionados.length ? `
+        <div class="preview-box" style="margin-top:12px;margin-bottom:0">
+          <div class="pv-row"><span>Serviços selecionados</span><b>${pbState.selecionados.length}</b></div>
+          <div class="pv-row"><span>Duração total</span><b>${formatarDuracao(duracaoTotalMin)}</b></div>
+          <div class="pv-row"><span>Valor total</span><b style="color:var(--primary-dark)">${fmt(valorTotal)}</b></div>
+        </div>
+      ` : ''}
+    </div>
+
+    ${pbState.selecionados.length ? `
+      <div class="pb-card" id="pbCardDia">
+        <div class="pb-step-title"><span class="tag tag-rose">2</span> Escolha o dia</div>
+        <div class="pb-step-sub">Datas disponíveis para atendimento</div>
+        ${diasHtml}
+      </div>
+    ` : ''}
+
+    ${(pbState.selecionados.length && pbState.dataSelecionada) ? `
+      <div class="pb-card" id="pbCardHorario">
+        <div class="pb-step-title"><span class="tag tag-rose">3</span> Escolha o horário</div>
+        <div class="pb-step-sub">${fmtData(pbState.dataSelecionada)} · ${diaSemana(pbState.dataSelecionada)}</div>
+        <div id="pbHorariosBox"><div style="text-align:center;padding:16px;color:var(--text-soft)"><i class="fas fa-spinner fa-spin"></i> Buscando horários livres...</div></div>
+      </div>
+    ` : ''}
+
+    ${(pbState.selecionados.length && pbState.dataSelecionada && pbState.horaSelecionada) ? `
+      <div class="pb-card" id="pbCardDados">
+        <div class="pb-step-title"><span class="tag tag-rose">4</span> Seus dados e revisão</div>
+        <div class="pb-step-sub">Sem cadastro e sem senha — só para confirmarmos pelo WhatsApp.</div>
+
+        <div class="preview-box">
+          <div class="pv-title">Resumo do pedido</div>
+          <div class="pv-row"><span>Estúdio</span><b>${esc(pbState.perfil.nomeStudio)}</b></div>
+          <div class="pv-row"><span>Serviço(s)</span><b>${esc(pbState.selecionados.map(s=>s.nome).join(' + '))}</b></div>
+          <div class="pv-row"><span>Data e hora</span><b>${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}</b></div>
+          <div class="pv-row"><span>Duração total</span><b>${formatarDuracao(duracaoTotalMin)}</b></div>
+          <div class="pv-row"><span>Valor total</span><b style="color:var(--primary-dark)">${fmt(valorTotal)}</b></div>
+        </div>
+
+        <form id="pbFormEnviar" onsubmit="pbEnviarSolicitacao(event)">
+          <input type="text" id="pbHpWebsite" class="hp-field" tabindex="-1" autocomplete="off">
+          <div class="form-group">
+            <label class="field-label">Seu nome completo</label>
+            <input type="text" id="pbClienteNome" required minlength="2" maxlength="80" placeholder="Ex: Ana Paula Silva">
+          </div>
+          <div class="form-group">
+            <label class="field-label">Seu WhatsApp (com DDD)</label>
+            <input type="tel" id="pbClienteWhatsapp" required placeholder="(11) 98765-4321" oninput="this.value=formatarTelefone(this.value)">
+          </div>
+          <div class="form-group">
+            <label class="field-label">Observação (opcional)</label>
+            <textarea id="pbClienteObs" rows="2" maxlength="200" placeholder="Preferências, dúvidas, etc."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" id="pbBtnEnviar">
+            <i class="fas fa-paper-plane"></i> Enviar Solicitação de Agendamento
+          </button>
+        </form>
+      </div>
+    ` : ''}
+  `;
+
+  if(pbState.selecionados.length && pbState.dataSelecionada){
+    carregarHorariosLivresDia(pbState.dataSelecionada);
+  }
+}
+
+window.pbToggleServico = function(id){
+  const idx = pbState.selecionados.findIndex(x => x.id === id);
+  if(idx >= 0) pbState.selecionados.splice(idx, 1);
+  else {
+    const sv = pbState.servicos.find(x => x.id === id);
+    if(sv) pbState.selecionados.push(sv);
+  }
+  pbState.horaSelecionada = '';
+  renderPbEtapas();
+};
+
+window.pbSelecionarDia = function(iso){
+  pbState.dataSelecionada = iso;
+  pbState.horaSelecionada = '';
+  renderPbEtapas();
+  document.getElementById('pbCardHorario')?.scrollIntoView({ behavior:'smooth', block:'nearest' });
+};
+
+window.pbSelecionarHora = function(hhmm){
+  pbState.horaSelecionada = hhmm;
+  renderPbEtapas();
+  document.getElementById('pbCardDados')?.scrollIntoView({ behavior:'smooth', block:'nearest' });
+};
+
+async function buscarIntervalosOcupados(uid, dataIso){
+  const intervalos = [];
+  const occSnap = await getDoc(doc(db, 'publicProfiles', uid, 'ocupacao', dataIso));
+  if(occSnap.exists() && Array.isArray(occSnap.data().intervalos)){
+    occSnap.data().intervalos.forEach(iv => intervalos.push(iv));
+  }
+  const pendSnap = await getDocs(query(collection(db, 'publicProfiles', uid, 'reservasPendentes'), where('data', '==', dataIso)));
+  const agoraMs = Date.now();
+  pendSnap.forEach(d => {
+    const r = d.data();
+    const expMs = r.expiraEm && typeof r.expiraEm.toDate === 'function' ? r.expiraEm.toDate().getTime() : 0;
+    if(expMs > agoraMs){
+      intervalos.push({ inicioMin: r.inicioMin, fimMin: r.fimMin });
+    }
+  });
+  return intervalos;
+}
+
+function calcularSlotsLivres(dataIso, intervalosOcupados){
+  const { duracaoTotalMin } = getPbTotais();
+  if(!duracaoTotalMin) return [];
+
+  const perfil = pbState.perfil;
+  const dw = diaSemanaIso(dataIso);
+  const horariosTrab = perfil.horariosTrabalho || {};
+  const faixas = horariosTrab[dw] || horariosTrab[String(dw)] || [];
+  const intervaloMin = parseInt(perfil.intervaloEntreAtendimentosMin, 10) || 0;
+  const antMinHoras = parseInt(perfil.antecedenciaMinimaHoras, 10) || 0;
+
+  const sp = getAgoraSaoPaulo();
+  const minPermitidoHoje = sp.minDoDia + (antMinHoras * 60);
+  const livres = [];
+
+  for(const fx of faixas){
+    const fxIni = horaParaMinutos(fx.inicio);
+    const fxFim = horaParaMinutos(fx.fim);
+    for(let slot = fxIni; slot + duracaoTotalMin + intervaloMin <= fxFim; slot += 15){
+      if(dataIso === sp.isoData && slot < minPermitidoHoje) continue;
+      if(dataIso < sp.isoData) continue;
+
+      const slotFim = slot + duracaoTotalMin;
+      const colide = intervalosOcupados.some(occ =>
+        slot < (occ.fimMin + intervaloMin) && (slotFim + intervaloMin) > occ.inicioMin
+      );
+      if(!colide){
+        livres.push(minutosParaHora(slot));
+      }
+    }
+  }
+  return livres;
+}
+
+async function carregarHorariosLivresDia(dataIso){
+  const box = document.getElementById('pbHorariosBox');
+  if(!box) return;
+  try {
+    const ocupados = await buscarIntervalosOcupados(pbState.uid, dataIso);
+    const livres = calcularSlotsLivres(dataIso, ocupados);
+    pbState.horariosLivres = livres;
+
+    if(!livres.length){
+      box.innerHTML = '<p style="font-size:.84rem;color:var(--text-soft);text-align:center;padding:12px">Sem horários livres disponíveis para este dia com a duração selecionada. Escolha outra data.</p>';
+      return;
+    }
+
+    box.innerHTML = `<div class="pb-time-grid">${livres.map(h => `
+      <div class="pb-time-slot ${pbState.horaSelecionada === h ? 'selected' : ''}" onclick="pbSelecionarHora('${h}')">${h}</div>
+    `).join('')}</div>`;
+  } catch(e){
+    console.error('[PublicBooking] Erro horários:', e);
+    box.innerHTML = '<p style="font-size:.84rem;color:var(--danger)">Erro ao carregar horários.</p>';
+  }
+}
+
+window.pbEnviarSolicitacao = async function(e){
+  e.preventDefault();
+  if(document.getElementById('pbHpWebsite').value){
+    // Honeypot preenchido: descarta silenciosamente
+    return;
+  }
+
+  const nome = document.getElementById('pbClienteNome').value.trim();
+  const whatsDig = document.getElementById('pbClienteWhatsapp').value.replace(/\D/g, '');
+  const obs = document.getElementById('pbClienteObs').value.trim().slice(0, 200);
+
+  if(nome.length < 2){ alert('Informe seu nome completo.'); return; }
+  if(whatsDig.length !== 10 && whatsDig.length !== 11){
+    alert('Informe um WhatsApp válido com DDD (10 ou 11 dígitos).');
+    return;
+  }
+
+  const whatsappFull = '55' + whatsDig;
+
+  // Limite anti-spam local: máximo 3 solicitações pendentes nas últimas 24h por studio + whatsapp
+  const spamKey = `pb_spam_${pbState.uid}_${whatsappFull}`;
+  const agoraMs = Date.now();
+  const historico = JSON.parse(localStorage.getItem(spamKey) || '[]').filter(ts => (agoraMs - ts) < 24 * 60 * 60 * 1000);
+  if(historico.length >= 3){
+    alert('Você já enviou 3 solicitações pendentes recentemente para este estúdio. Aguarde a confirmação ou fale pelo WhatsApp.');
+    return;
+  }
+
+  const btn = document.getElementById('pbBtnEnviar');
+  const orig = btn.innerHTML;
+  btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
+  btn.disabled = true;
+
+  try {
+    // Revalidação final contra ocupação atual antes de gravar
+    const ocupadosAtuais = await buscarIntervalosOcupados(pbState.uid, pbState.dataSelecionada);
+    const livresAtuais = calcularSlotsLivres(pbState.dataSelecionada, ocupadosAtuais);
+    if(!livresAtuais.includes(pbState.horaSelecionada)){
+      alert('Ops! Esse horário acabou de ser reservado. Por favor, escolha outro horário disponível.');
+      pbState.horaSelecionada = '';
+      renderPbEtapas();
+      return;
+    }
+
+    const { valorTotal, duracaoTotalMin } = getPbTotais();
+    const inicioMin = horaParaMinutos(pbState.horaSelecionada);
+    const fimMin = Math.min(1440, inicioMin + duracaoTotalMin);
+    const horaFim = minutosParaHora(fimMin);
+    const expiraEm = Timestamp.fromDate(new Date(agoraMs + 24 * 60 * 60 * 1000));
+
+    // 1. Segura o horário em reservasPendentes (sem dados pessoais)
+    const refRes = await addDoc(collection(db, 'publicProfiles', pbState.uid, 'reservasPendentes'), {
+      data: pbState.dataSelecionada,
+      inicioMin,
+      fimMin,
+      expiraEm
+    });
+
+    // 2. Grava a solicitação na conta da dona
+    const statusInicial = pbState.perfil.confirmacaoAutomatica ? 'agendado' : 'pendente';
+    await addDoc(collection(db, 'users', pbState.uid, 'solicitacoesAgendamento'), {
+      origem: 'link_publico',
+      status: statusInicial,
+      clienteNome: nome,
+      clienteWhatsapp: whatsappFull,
+      servicos: pbState.selecionados.map(s => ({
+        servicoId: s.id,
+        nome: s.nome,
+        preco: Number(s.preco) || 0,
+        duracaoMin: parseInt(s.duracaoMin, 10) || 60
+      })),
+      valorTotal: Number(valorTotal),
+      duracaoTotalMin: parseInt(duracaoTotalMin, 10),
+      data: pbState.dataSelecionada,
+      horaInicio: pbState.horaSelecionada,
+      horaFim,
+      observacao: obs,
+      criadoEm: serverTimestamp(),
+      expiraEm,
+      reservaId: refRes.id
+    });
+
+    historico.push(agoraMs);
+    localStorage.setItem(spamKey, JSON.stringify(historico));
+
+    const servNomes = pbState.selecionados.map(s => s.nome).join(' + ');
+    const waStudio = pbState.perfil.whatsappStudio;
+    const msgWa = encodeURIComponent(`Olá! Acabei de enviar um pedido de agendamento pelo link:\n• Serviço: ${servNomes}\n• Data: ${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}\n• Nome: ${nome}`);
+
+    document.getElementById('pbConteudo').innerHTML = `
+      <div class="pb-card" style="text-align:center;padding:28px 18px">
+        <div class="logo-badge" style="background:linear-gradient(135deg,var(--success),var(--success-dark));margin-bottom:16px">
+          <i class="fas fa-check"></i>
+        </div>
+        <h2 style="font-size:1.35rem;margin-bottom:8px;color:var(--accent)">Pedido enviado!</h2>
+        <p style="font-size:.9rem;color:var(--text-2);line-height:1.5;margin-bottom:18px">
+          Pedido enviado para <b>${esc(pbState.perfil.nomeStudio)}</b>. Você receberá a confirmação no WhatsApp.
+        </p>
+        <div class="preview-box" style="text-align:left">
+          <div class="pv-row"><span>Serviço(s)</span><b>${esc(servNomes)}</b></div>
+          <div class="pv-row"><span>Data e hora</span><b>${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}</b></div>
+          <div class="pv-row"><span>Valor total</span><b style="color:var(--primary-dark)">${fmt(valorTotal)}</b></div>
+        </div>
+        ${waStudio ? `
+          <a href="https://wa.me/${waStudio}?text=${msgWa}" target="_blank" class="btn btn-primary btn-block" style="text-decoration:none;margin-bottom:10px">
+            <i class="fab fa-whatsapp"></i> Falar no WhatsApp do studio
+          </a>
+        ` : ''}
+        <button type="button" class="btn btn-outline btn-block" onclick="window.location.reload()">
+          Fazer outro agendamento
+        </button>
+      </div>
+    `;
+  } catch(err){
+    console.error('[PublicBooking] Erro ao enviar:', err);
+    alert('Não foi possível enviar sua solicitação. Tente novamente.');
+    btn.innerHTML = orig;
+    btn.disabled = false;
+  }
+};
+
 /* ---------- PWA: instalar app + service worker ---------- */
 let deferredPrompt;
 window.addEventListener('beforeinstallprompt', e => {
