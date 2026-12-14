@@ -275,6 +275,73 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 /* DIVIDER */
 .divider{height:1px;background:var(--border);margin:14px 0}
 
+/* SWITCH */
+.switch-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:12px;margin-bottom:12px}
+.switch-row .sw-label{font-size:.86rem;font-weight:600;color:var(--text)}
+.switch-row .sw-sub{font-size:.74rem;color:var(--text-soft);display:block;margin-top:2px}
+.switch{position:relative;display:inline-block;width:46px;height:26px;flex-shrink:0}
+.switch input{opacity:0;width:0;height:0}
+.switch-slider{position:absolute;cursor:pointer;inset:0;background:var(--border-strong);border-radius:26px;transition:.2s}
+.switch-slider::before{content:'';position:absolute;height:20px;width:20px;left:3px;bottom:3px;
+  background:#fff;border-radius:50%;transition:.2s;box-shadow:var(--shadow-sm)}
+.switch input:checked + .switch-slider{background:var(--primary)}
+.switch input:checked + .switch-slider::before{transform:translateX(20px)}
+
+/* NAV BADGE & SOLICITACOES */
+.nav-item{position:relative}
+.nav-badge{position:absolute;top:1px;right:14%;background:var(--danger);color:#fff;font-size:.6rem;
+  font-weight:700;min-width:17px;height:17px;padding:0 4px;border-radius:999px;display:none;
+  align-items:center;justify-content:center;border:2px solid var(--surface)}
+.nav-badge.show{display:flex}
+.solicitacao-alert{background:linear-gradient(135deg,var(--primary-light),var(--gold-light));
+  border:1px solid var(--border-strong);border-left:4px solid var(--primary);border-radius:var(--radius);
+  padding:14px 16px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer}
+.workday-box{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.workday-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.workday-name{font-weight:600;font-size:.84rem;color:var(--text)}
+.workday-slots{display:flex;flex-direction:column;gap:6px}
+.workday-slot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.workday-slot input[type="time"]{flex:1;min-width:105px;padding:7px 10px;font-size:.82rem}
+.chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.date-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--border-strong);
+  border-radius:999px;padding:4px 10px;font-size:.76rem;color:var(--text-2);font-weight:600}
+.date-chip button{background:none;border:none;color:var(--danger);cursor:pointer;font-size:.8rem;padding:0 2px}
+
+/* PUBLIC BOOKING PAGE (?studio=slug) */
+.public-booking-screen{min-height:100vh;background:var(--bg);padding-bottom:40px;display:none}
+.pb-topbar{background:linear-gradient(135deg,var(--accent) 0%,var(--primary) 100%);color:#fff;
+  padding:28px 20px 36px;text-align:center;position:relative}
+.pb-logo{width:76px;height:76px;border-radius:20px;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.35);
+  margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:1.8rem;overflow:hidden;box-shadow:var(--shadow)}
+.pb-logo img{width:100%;height:100%;object-fit:cover}
+.pb-topbar h1{font-size:1.6rem;font-weight:600;margin-bottom:4px}
+.pb-topbar .pb-owner{font-size:.84rem;opacity:.9;margin-bottom:6px}
+.pb-topbar .pb-desc{font-size:.84rem;opacity:.92;max-width:480px;margin:6px auto 0;line-height:1.45}
+.pb-container{max-width:620px;margin:-18px auto 0;padding:0 16px;position:relative;z-index:2}
+.pb-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;
+  margin-bottom:14px;box-shadow:var(--shadow-sm)}
+.pb-step-title{font-family:'Playfair Display',serif;font-size:1.15rem;font-weight:600;margin-bottom:4px;
+  display:flex;align-items:center;gap:8px;color:var(--accent)}
+.pb-step-sub{font-size:.8rem;color:var(--text-soft);margin-bottom:14px}
+.pb-service-item{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:8px;
+  display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;transition:all .15s;background:var(--surface)}
+.pb-service-item:hover{border-color:var(--primary)}
+.pb-service-item.selected{border-color:var(--primary);background:var(--primary-light);box-shadow:0 2px 8px rgba(183,110,121,.15)}
+.pb-day-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding-right:2px}
+.pb-day-pill{border:1px solid var(--border);border-radius:12px;padding:10px 6px;text-align:center;cursor:pointer;
+  background:var(--surface);transition:all .15s}
+.pb-day-pill:hover{border-color:var(--primary)}
+.pb-day-pill.selected{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;border-color:transparent}
+.pb-day-pill .d-week{font-size:.66rem;text-transform:uppercase;font-weight:700;opacity:.75}
+.pb-day-pill .d-num{font-size:.92rem;font-weight:700;margin-top:2px}
+.pb-time-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px}
+.pb-time-slot{border:1px solid var(--border-strong);border-radius:10px;padding:10px 6px;text-align:center;font-weight:600;
+  font-size:.86rem;cursor:pointer;background:var(--surface);color:var(--text);transition:all .15s}
+.pb-time-slot:hover{border-color:var(--primary);background:var(--primary-light)}
+.pb-time-slot.selected{background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;border-color:transparent}
+.hp-field{position:absolute;left:-9999px;opacity:0;height:0;width:0;pointer-events:none}
+
 @media(min-width:640px){
   .container{padding:24px}
   .modal-overlay{align-items:center;padding:20px}
@@ -286,6 +353,22 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 </style>
 </head>
 <body>
+
+<!-- PÁGINA PÚBLICA DE AGENDAMENTO (?studio=slug) -->
+<div id="publicBookingScreen" class="public-booking-screen">
+  <div class="pb-topbar">
+    <div class="pb-logo" id="pbLogo"><i class="fas fa-spa"></i></div>
+    <h1 id="pbStudioNome">Carregando...</h1>
+    <div class="pb-owner" id="pbStudioDona" style="display:none"></div>
+    <p class="pb-desc" id="pbStudioDesc" style="display:none"></p>
+  </div>
+  <div class="pb-container" id="pbConteudo">
+    <div class="pb-card" style="text-align:center;padding:32px 16px">
+      <i class="fas fa-spinner fa-spin" style="font-size:1.6rem;color:var(--primary)"></i>
+      <p style="margin-top:10px;color:var(--text-soft);font-size:.86rem">Carregando agenda do estúdio...</p>
+    </div>
+  </div>
+</div>
 
 <!-- AUTH -->
 <div class="auth-screen" id="authScreen">
@@ -371,6 +454,8 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
     <div class="section-title">Bem-vinda</div>
     <p class="section-sub">Seu estúdio em um só lugar</p>
 
+    <div id="alertaSolicitacoesInicio"></div>
+
     <div class="action-grid">
       <button class="btn btn-primary" onclick="abrirModalEntrada()"><i class="fas fa-plus-circle"></i> Nova Entrada</button>
       <button class="btn btn-outline" onclick="abrirModalGasto()"><i class="fas fa-receipt"></i> Novo Gasto</button>
@@ -432,6 +517,14 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
   <div id="tab-agenda" class="tab-content">
     <div class="section-title">Agenda</div>
     <p class="section-sub">Todos os seus agendamentos</p>
+
+    <div id="secaoSolicitacoes" class="card" style="display:none;border-left:4px solid var(--primary)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h3 style="margin:0"><i class="fas fa-inbox" style="color:var(--primary)"></i> Solicitações Online</h3>
+        <span class="tag tag-rose" id="qtdSolicitacoesAgenda">0 pendentes</span>
+      </div>
+      <div id="listaSolicitacoes"></div>
+    </div>
 
     <div class="filter-card">
       <div class="form-group" style="margin-bottom:10px">
@@ -580,6 +673,117 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
     </div>
 
     <div class="card">
+      <h3><i class="fas fa-link" style="color:var(--primary)"></i> Meu link de agendamento</h3>
+      <p style="font-size:.8rem;color:var(--text-soft);margin-bottom:12px;line-height:1.45">
+        Envie este link para suas clientes agendarem online pelo celular, sem precisar instalar nada.
+      </p>
+
+      <div class="switch-row">
+        <div>
+          <span class="sw-label">Agendamento online</span>
+          <span class="sw-sub">Ative para receber pedidos pelo seu link</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="pubAgendamentoAtivo">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label">Nome do link (slug)</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="pubSlugInput" placeholder="ex: studio-da-ana" maxlength="30" style="flex:1">
+          <button type="button" class="btn btn-primary btn-sm" id="btnSalvarSlug" onclick="salvarSlugPublico()">Salvar link</button>
+        </div>
+        <div id="pubSlugErro" style="font-size:.75rem;color:var(--danger);margin-top:4px;display:none"></div>
+        <div style="font-size:.72rem;color:var(--text-soft);margin-top:4px">
+          Use apenas letras minúsculas, números e hífen (3 a 30 caracteres).
+        </div>
+      </div>
+
+      <div id="pubLinkBox" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:14px">
+        <div style="font-size:.72rem;font-weight:600;color:var(--text-soft);margin-bottom:4px">SEU LINK PÚBLICO</div>
+        <div id="pubLinkCompleto" style="font-size:.8rem;word-break:break-all;color:var(--accent);font-weight:600;margin-bottom:10px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn btn-outline btn-xs" onclick="copiarLinkPublico()"><i class="fas fa-copy"></i> Copiar link</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="compartilharLinkWhatsapp()"><i class="fab fa-whatsapp" style="color:#25D366"></i> Compartilhar</button>
+          <a id="btnPreviewLinkPublico" href="#" target="_blank" class="btn btn-outline btn-xs" style="text-decoration:none"><i class="fas fa-external-link-alt"></i> Abrir prévia</a>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="form-group">
+        <label class="field-label">WhatsApp público do estúdio (com DDD)</label>
+        <input type="tel" id="pubWhatsapp" placeholder="(11) 98765-4321">
+      </div>
+
+      <div class="form-group">
+        <label class="field-label">Descrição curta do estúdio (opcional, até 160 caracteres)</label>
+        <textarea id="pubDescricaoCurta" rows="2" maxlength="160" placeholder="Ex: Especialista em extensão de cílios e design de sobrancelhas."></textarea>
+      </div>
+
+      <div class="switch-row">
+        <div>
+          <span class="sw-label">Mostrar meu nome (dona) na página</span>
+          <span class="sw-sub">Exibe o nome da responsável abaixo do título</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="pubMostrarDona" checked>
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div class="switch-row">
+        <div>
+          <span class="sw-label">Confirmação automática</span>
+          <span class="sw-sub">Se desligado, pedidos ficam pendentes para você aprovar</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="pubConfirmacaoAuto">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div class="filter-grid-2">
+        <div class="form-group">
+          <label class="field-label">Antecedência mín. (horas)</label>
+          <input type="number" id="pubAntecedenciaMin" min="0" max="168" value="2">
+        </div>
+        <div class="form-group">
+          <label class="field-label">Antecedência máx. (dias)</label>
+          <input type="number" id="pubAntecedenciaMax" min="1" max="180" value="30">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label">Intervalo entre atendimentos</label>
+        <select id="pubIntervaloMin">
+          <option value="0">Sem intervalo (0 min)</option>
+          <option value="10">10 minutos</option>
+          <option value="15">15 minutos</option>
+          <option value="30">30 minutos</option>
+        </select>
+      </div>
+
+      <div class="divider"></div>
+      <label class="field-label" style="margin-bottom:8px">Horários de trabalho (adicione 2 faixas para pausa de almoço)</label>
+      <div id="pubHorariosTrabalhoList"></div>
+
+      <div class="divider"></div>
+      <label class="field-label">Dias bloqueados (férias, feriados, folgas)</label>
+      <div style="display:flex;gap:8px;margin-bottom:6px">
+        <input type="date" id="pubNovoDiaBloqueado" style="flex:1">
+        <button type="button" class="btn btn-outline btn-sm" onclick="adicionarDiaBloqueado()">Bloquear</button>
+      </div>
+      <div id="pubDiasBloqueadosList" class="chip-list"></div>
+
+      <button type="button" class="btn btn-primary btn-block" style="margin-top:16px" id="btnSalvarConfigPublica" onclick="salvarConfigPublica()">
+        Salvar configurações do link
+      </button>
+    </div>
+
+    <div class="card">
       <h3><i class="fas fa-spa" style="color:var(--primary)"></i> Serviços</h3>
       <p style="font-size:.8rem;color:var(--text-soft);margin-bottom:12px">
         Cadastre seus serviços com custo de material e valor cobrado.
@@ -645,7 +849,7 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 <!-- BOTTOM NAV -->
 <nav class="bottom-nav" id="mainNav">
   <a class="nav-item active" data-target="tab-inicio"><i class="fas fa-home"></i><span>Início</span></a>
-  <a class="nav-item" data-target="tab-agenda"><i class="fas fa-calendar-alt"></i><span>Agenda</span></a>
+  <a class="nav-item" data-target="tab-agenda"><i class="fas fa-calendar-alt"></i><span>Agenda</span><span class="nav-badge" id="badgeSolicitacoesNav">0</span></a>
   <a class="nav-item" data-target="tab-lancamentos"><i class="fas fa-list-alt"></i><span>Lanç.</span></a>
   <a class="nav-item" data-target="tab-clientes"><i class="fas fa-user-friends"></i><span>Clientes</span></a>
   <a class="nav-item" data-target="tab-ajustes"><i class="fas fa-cog"></i><span>Ajustes</span></a>
@@ -832,6 +1036,24 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
         <label class="field-label">Duração (min)</label>
         <input type="number" id="servicoDuracao" min="0" step="15" value="120" placeholder="Ex: 120">
       </div>
+      <div class="switch-row">
+        <div>
+          <span class="sw-label">Mostrar no link de agendamento</span>
+          <span class="sw-sub">Desative para manter este serviço apenas interno</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="servicoVisivelPublico" checked>
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label class="field-label">Descrição curta pública (opcional, até 120 caracteres)</label>
+        <input type="text" id="servicoDescricaoPublica" maxlength="120" placeholder="Ex: Fios leves e naturais com acabamento delicado">
+      </div>
+      <div class="form-group">
+        <label class="field-label">Ordem no catálogo público (opcional)</label>
+        <input type="number" id="servicoOrdem" min="0" step="1" placeholder="Ex: 1">
+      </div>
       <div class="preview-box" id="servicoPreview" style="display:none">
         <div class="pv-title"><i class="fas fa-calculator"></i> Por atendimento</div>
         <div class="pv-row"><span>Empresa recebe (custo + 5%)</span><b id="svEmpresa" style="color:var(--primary-dark)">R$ 0</b></div>
@@ -891,7 +1113,8 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, addDoc, onSnapshot, query, doc, deleteDoc, updateDoc, setDoc, where
+  collection, addDoc, onSnapshot, query, doc, deleteDoc, updateDoc, setDoc, where,
+  getDoc, getDocs, runTransaction, serverTimestamp, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import {
   getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -912,6 +1135,9 @@ const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 });
 const auth = getAuth(app);
+
+const urlParams = new URLSearchParams(window.location.search);
+const STUDIO_SLUG_PARAM = (urlParams.get('studio') || '').trim().toLowerCase();
 
 const TAXA_EMPRESA = 1.05;
 let usuarioLogado = null;
@@ -975,7 +1201,7 @@ const dados = {
     templateLembrete:'Oi {nome}! Passando para confirmar seu horário amanhã às {hora} para {servico}. Posso confirmar? 💕',
     templateDia:'Oi {nome}, hoje é o dia do seu {servico} às {hora}! Te espero ✨',
     templatePos:'Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção em 21 dias 💖' },
-  servicos: [], clientes: [], agendamentos: [], transacoes: []
+  servicos: [], clientes: [], agendamentos: [], transacoes: [], solicitacoes: []
 };
 
 const coresHex = ['#B76E79','#C9A87C','#6B2D3C','#9CAF88','#7B9EA8','#E8B4C0','#A67B8E','#D4A5A5'];
@@ -991,7 +1217,9 @@ function diaSemana(iso){ return new Date(iso+'T00:00:00').toLocaleDateString('pt
 function esc(s){ return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 /* ---------- ROUTING ---------- */
-history.replaceState({tab:'tab-inicio'},'','#tab-inicio');
+if (!STUDIO_SLUG_PARAM) {
+  history.replaceState({tab:'tab-inicio'},'','#tab-inicio');
+}
 window.abrirAba = function(id, push=true){
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.target===id));
   document.querySelectorAll('.tab-content').forEach(t=>t.classList.toggle('active',t.id===id));
@@ -1186,6 +1414,19 @@ window.fazerLogout = ()=>{
 };
 
 onAuthStateChanged(auth, user=>{
+  if(STUDIO_SLUG_PARAM){
+    document.getElementById('authScreen').style.display = 'none';
+    const paywall = document.getElementById('paywallScreen');
+    if(paywall) paywall.style.display = 'none';
+    document.getElementById('mainHeader').style.display = 'none';
+    document.getElementById('mainContainer').style.display = 'none';
+    document.getElementById('mainNav').style.display = 'none';
+    const fab = document.getElementById('fabAgenda');
+    if(fab) fab.style.display = 'none';
+    document.getElementById('publicBookingScreen').style.display = 'block';
+    iniciarPaginaPublica(STUDIO_SLUG_PARAM);
+    return;
+  }
   if(user){
     usuarioLogado = user;
     gerenciarAcesso30Dias(user);
@@ -1258,6 +1499,7 @@ function preencherConfig(){
     ? `<img src="${dados.config.logoBase64}" alt="logo">`
     : '<i class="fas fa-spa"></i>';
   document.getElementById('btnRemoverLogo').style.display = dados.config.logoBase64 ? 'inline-flex' : 'none';
+  preencherConfigPublica();
 }
 
 /* ---------- LOGO UPLOAD ---------- */
@@ -1293,6 +1535,8 @@ document.getElementById('inputLogo').addEventListener('change', async e=>{
     const data = await comprimirImagem(f);
     const kb = Math.round(data.length*0.75/1024);
     await setDoc(doc(db,'configuracoes',usuarioLogado.uid), {logoBase64:data}, {merge:true});
+    dados.config.logoBase64 = data;
+    await sincronizarPerfilPublico();
     alert(`Logo salva! (~${kb} KB)`);
   } catch(err){ alert('Erro: '+err.message); }
   e.target.value='';
@@ -1300,16 +1544,23 @@ document.getElementById('inputLogo').addEventListener('change', async e=>{
 window.removerLogo = async ()=>{
   if(!confirm('Remover a logo?')) return;
   await setDoc(doc(db,'configuracoes',usuarioLogado.uid), {logoBase64:''}, {merge:true});
+  dados.config.logoBase64 = '';
+  await sincronizarPerfilPublico();
 };
 document.getElementById('formAjustes').addEventListener('submit', async e=>{
   e.preventDefault();
   const btn = document.getElementById('btnSalvarAjustes');
   btn.innerText='Salvando...'; btn.disabled=true;
   try {
+    const nomeEmpresa = document.getElementById('configNomeEmpresa').value.trim() || 'My Studio Pro';
+    const nomeDono = document.getElementById('configNomeDono').value.trim();
     await setDoc(doc(db,'configuracoes',usuarioLogado.uid), {
-      nomeEmpresa: document.getElementById('configNomeEmpresa').value.trim() || 'My Studio Pro',
-      nomeDono: document.getElementById('configNomeDono').value.trim()
+      nomeEmpresa,
+      nomeDono
     }, {merge:true});
+    dados.config.nomeEmpresa = nomeEmpresa;
+    dados.config.nomeDono = nomeDono;
+    await sincronizarPerfilPublico();
     btn.innerText='Salvo ✓';
     setTimeout(()=>{btn.innerText='Salvar'; btn.disabled=false;}, 1200);
   } catch(err){ alert('Erro: '+err.message); btn.innerText='Salvar'; btn.disabled=false; }
@@ -1321,6 +1572,416 @@ window.salvarTemplates = async ()=>{
     templatePos: document.getElementById('configTemplatePos').value
   }, {merge:true});
   alert('Templates salvos ✓');
+};
+
+/* ---------- LINK PÚBLICO DE AGENDAMENTO (AJUSTES + SYNC) ---------- */
+const SLUGS_RESERVADOS = ['admin','login','app','api','suporte','mystudiopro','agendar','cadastro'];
+const DIAS_SEMANA_LABELS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+const DEFAULT_HORARIOS_TRABALHO = {
+  0: [],
+  1: [{inicio:'09:00', fim:'18:00'}],
+  2: [{inicio:'09:00', fim:'18:00'}],
+  3: [{inicio:'09:00', fim:'18:00'}],
+  4: [{inicio:'09:00', fim:'18:00'}],
+  5: [{inicio:'09:00', fim:'18:00'}],
+  6: [{inicio:'09:00', fim:'14:00'}]
+};
+
+let horariosTrabalhoEdit = JSON.parse(JSON.stringify(DEFAULT_HORARIOS_TRABALHO));
+let diasBloqueadosEdit = [];
+
+function normalizarSlug(txt){
+  return String(txt || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 30);
+}
+
+function getLinkPublico(slug){
+  if(!slug) return '';
+  const base = window.location.origin + window.location.pathname;
+  return `${base}?studio=${encodeURIComponent(slug)}`;
+}
+
+function cloneHorariosDefault(h){
+  const res = {};
+  for(let d=0; d<=6; d++){
+    const lista = h && Array.isArray(h[d]) ? h[d] : (h && Array.isArray(h[String(d)]) ? h[String(d)] : DEFAULT_HORARIOS_TRABALHO[d]);
+    res[d] = (lista || []).map(x => ({ inicio: x.inicio || '09:00', fim: x.fim || '18:00' }));
+  }
+  return res;
+}
+
+function preencherConfigPublica(){
+  const cfg = dados.config || {};
+  const slug = cfg.slug || '';
+  document.getElementById('pubAgendamentoAtivo').checked = !!cfg.agendamentoAtivo;
+  document.getElementById('pubSlugInput').value = slug;
+  document.getElementById('pubWhatsapp').value = cfg.whatsappStudio || '';
+  document.getElementById('pubDescricaoCurta').value = cfg.descricaoCurta || '';
+  document.getElementById('pubMostrarDona').checked = cfg.mostrarNomeDona !== false;
+  document.getElementById('pubConfirmacaoAuto').checked = !!cfg.confirmacaoAutomatica;
+  document.getElementById('pubAntecedenciaMin').value = cfg.antecedenciaMinimaHoras !== undefined ? cfg.antecedenciaMinimaHoras : 2;
+  document.getElementById('pubAntecedenciaMax').value = cfg.antecedenciaMaximaDias !== undefined ? cfg.antecedenciaMaximaDias : 30;
+  document.getElementById('pubIntervaloMin').value = String(cfg.intervaloEntreAtendimentosMin || 0);
+
+  horariosTrabalhoEdit = cloneHorariosDefault(cfg.horariosTrabalho);
+  diasBloqueadosEdit = Array.isArray(cfg.diasBloqueados) ? [...cfg.diasBloqueados].sort() : [];
+
+  atualizarBoxLinkPublico(slug);
+  renderHorariosTrabalho();
+  renderDiasBloqueados();
+}
+
+function atualizarBoxLinkPublico(slug){
+  const box = document.getElementById('pubLinkBox');
+  const txt = document.getElementById('pubLinkCompleto');
+  const prev = document.getElementById('btnPreviewLinkPublico');
+  if(slug){
+    const url = getLinkPublico(slug);
+    txt.innerText = url;
+    prev.href = url;
+    box.style.display = 'block';
+  } else {
+    box.style.display = 'none';
+  }
+}
+
+document.getElementById('pubWhatsapp')?.addEventListener('input', e=>{
+  e.target.value = formatarTelefone(e.target.value);
+});
+document.getElementById('pubSlugInput')?.addEventListener('input', e=>{
+  const norm = e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+  if(e.target.value !== norm) e.target.value = norm;
+  document.getElementById('pubSlugErro').style.display = 'none';
+});
+
+function renderHorariosTrabalho(){
+  const cont = document.getElementById('pubHorariosTrabalhoList');
+  if(!cont) return;
+  let html = '';
+  for(let d=0; d<=6; d++){
+    const faixas = horariosTrabalhoEdit[d] || [];
+    const aberto = faixas.length > 0;
+    html += `<div class="workday-box">
+      <div class="workday-head">
+        <span class="workday-name">${DIAS_SEMANA_LABELS[d]} ${!aberto ? '<span class="tag tag-slate" style="margin-left:6px">Fechado</span>' : ''}</span>
+        <div style="display:flex;gap:6px">
+          ${aberto ? `<button type="button" class="btn btn-xs btn-outline" onclick="adicionarFaixaTrabalho(${d})">+ Faixa</button>` : ''}
+          <button type="button" class="btn btn-xs ${aberto ? 'btn-ghost' : 'btn-outline'}" onclick="toggleDiaTrabalho(${d})">
+            ${aberto ? 'Fechar dia' : 'Abrir dia'}
+          </button>
+        </div>
+      </div>
+      ${aberto ? `<div class="workday-slots">${faixas.map((fx, idx)=>`
+        <div class="workday-slot">
+          <input type="time" value="${fx.inicio}" onchange="atualizarFaixaTrabalho(${d},${idx},'inicio',this.value)">
+          <span style="font-size:.78rem;color:var(--text-soft)">às</span>
+          <input type="time" value="${fx.fim}" onchange="atualizarFaixaTrabalho(${d},${idx},'fim',this.value)">
+          <button type="button" class="btn btn-xs btn-ghost" style="color:var(--danger)" onclick="removerFaixaTrabalho(${d},${idx})"><i class="fas fa-times"></i></button>
+        </div>
+      `).join('')}</div>` : ''}
+    </div>`;
+  }
+  cont.innerHTML = html;
+}
+
+window.toggleDiaTrabalho = function(d){
+  if(horariosTrabalhoEdit[d] && horariosTrabalhoEdit[d].length){
+    horariosTrabalhoEdit[d] = [];
+  } else {
+    horariosTrabalhoEdit[d] = [{inicio:'09:00', fim:'18:00'}];
+  }
+  renderHorariosTrabalho();
+};
+window.adicionarFaixaTrabalho = function(d){
+  horariosTrabalhoEdit[d] = horariosTrabalhoEdit[d] || [];
+  horariosTrabalhoEdit[d].push({inicio:'13:00', fim:'18:00'});
+  renderHorariosTrabalho();
+};
+window.removerFaixaTrabalho = function(d, idx){
+  horariosTrabalhoEdit[d].splice(idx, 1);
+  renderHorariosTrabalho();
+};
+window.atualizarFaixaTrabalho = function(d, idx, campo, val){
+  if(horariosTrabalhoEdit[d] && horariosTrabalhoEdit[d][idx]){
+    horariosTrabalhoEdit[d][idx][campo] = val;
+  }
+};
+
+function renderDiasBloqueados(){
+  const cont = document.getElementById('pubDiasBloqueadosList');
+  if(!cont) return;
+  if(!diasBloqueadosEdit.length){
+    cont.innerHTML = '<span style="font-size:.75rem;color:var(--text-soft)">Nenhuma data bloqueada</span>';
+    return;
+  }
+  cont.innerHTML = diasBloqueadosEdit.map(dt=>`
+    <span class="date-chip">${fmtData(dt)} <button type="button" onclick="removerDiaBloqueado('${dt}')">&times;</button></span>
+  `).join('');
+}
+
+window.adicionarDiaBloqueado = function(){
+  const inp = document.getElementById('pubNovoDiaBloqueado');
+  const val = inp.value;
+  if(!val) return;
+  if(!diasBloqueadosEdit.includes(val)){
+    diasBloqueadosEdit.push(val);
+    diasBloqueadosEdit.sort();
+    renderDiasBloqueados();
+  }
+  inp.value = '';
+};
+window.removerDiaBloqueado = function(dt){
+  diasBloqueadosEdit = diasBloqueadosEdit.filter(x=>x!==dt);
+  renderDiasBloqueados();
+};
+
+function montarPayloadPerfilPublico(){
+  const cfg = dados.config || {};
+  const mostrarDona = document.getElementById('pubMostrarDona') ? document.getElementById('pubMostrarDona').checked : (cfg.mostrarNomeDona !== false);
+  const whatsRaw = document.getElementById('pubWhatsapp') ? document.getElementById('pubWhatsapp').value : (cfg.whatsappStudio || '');
+  const whatsDig = telefoneWa(whatsRaw);
+  return {
+    slug: cfg.slug || '',
+    nomeStudio: cfg.nomeEmpresa || 'My Studio Pro',
+    nomeDona: mostrarDona ? (cfg.nomeDono || '') : '',
+    logoUrl: cfg.logoBase64 || '',
+    whatsappStudio: whatsDig,
+    descricaoCurta: (document.getElementById('pubDescricaoCurta')?.value ?? cfg.descricaoCurta ?? '').trim().slice(0, 160),
+    agendamentoAtivo: document.getElementById('pubAgendamentoAtivo') ? document.getElementById('pubAgendamentoAtivo').checked : !!cfg.agendamentoAtivo,
+    confirmacaoAutomatica: document.getElementById('pubConfirmacaoAuto') ? document.getElementById('pubConfirmacaoAuto').checked : !!cfg.confirmacaoAutomatica,
+    antecedenciaMinimaHoras: Math.max(0, parseInt(document.getElementById('pubAntecedenciaMin')?.value ?? cfg.antecedenciaMinimaHoras ?? 2, 10) || 0),
+    antecedenciaMaximaDias: Math.max(1, parseInt(document.getElementById('pubAntecedenciaMax')?.value ?? cfg.antecedenciaMaximaDias ?? 30, 10) || 30),
+    intervaloEntreAtendimentosMin: parseInt(document.getElementById('pubIntervaloMin')?.value ?? cfg.intervaloEntreAtendimentosMin ?? 0, 10) || 0,
+    horariosTrabalho: horariosTrabalhoEdit,
+    diasBloqueados: diasBloqueadosEdit
+  };
+}
+
+async function sincronizarPerfilPublico(){
+  if(!usuarioLogado || !dados.config.slug) return;
+  try {
+    const pub = montarPayloadPerfilPublico();
+    await setDoc(doc(db, 'publicProfiles', usuarioLogado.uid), pub, { merge: true });
+  } catch(e){
+    console.warn('[PublicProfile] Erro ao sincronizar perfil público:', e);
+  }
+}
+
+window.salvarSlugPublico = async function(){
+  if(!usuarioLogado) return;
+  const erroEl = document.getElementById('pubSlugErro');
+  erroEl.style.display = 'none';
+  const raw = document.getElementById('pubSlugInput').value;
+  const slug = normalizarSlug(raw);
+  document.getElementById('pubSlugInput').value = slug;
+
+  if(!/^[a-z0-9-]{3,30}$/.test(slug)){
+    erroEl.innerText = 'O nome do link deve ter entre 3 e 30 caracteres (letras minúsculas, números ou hífen).';
+    erroEl.style.display = 'block';
+    return;
+  }
+  if(SLUGS_RESERVADOS.includes(slug)){
+    erroEl.innerText = 'Esse nome é reservado pelo sistema. Escolha outro.';
+    erroEl.style.display = 'block';
+    return;
+  }
+
+  const slugAntigo = dados.config.slug || '';
+  if(slug === slugAntigo){
+    atualizarBoxLinkPublico(slug);
+    return;
+  }
+
+  const btn = document.getElementById('btnSalvarSlug');
+  const orig = btn.innerText;
+  btn.innerText = 'Verificando...'; btn.disabled = true;
+
+  try {
+    const uid = usuarioLogado.uid;
+    await runTransaction(db, async (tx)=>{
+      const refNovo = doc(db, 'slugs', slug);
+      const snapNovo = await tx.get(refNovo);
+      if(snapNovo.exists() && snapNovo.data().uid !== uid){
+        throw new Error('SLUG_DUPLICADO');
+      }
+      if(slugAntigo && slugAntigo !== slug){
+        const refAntigo = doc(db, 'slugs', slugAntigo);
+        const snapAntigo = await tx.get(refAntigo);
+        if(snapAntigo.exists() && snapAntigo.data().uid === uid){
+          tx.delete(refAntigo);
+        }
+      }
+      tx.set(refNovo, { uid: uid, criadoEm: serverTimestamp() });
+      tx.set(doc(db, 'configuracoes', uid), { slug: slug }, { merge: true });
+    });
+
+    dados.config.slug = slug;
+    await sincronizarPerfilPublico();
+    // Garante que todos os serviços visíveis sejam espelhados na primeira ativação
+    await sincronizarTodosServicosPublicos();
+    await sincronizarOcupacaoFutura();
+    atualizarBoxLinkPublico(slug);
+    btn.innerText = 'Salvo ✓';
+    setTimeout(()=>{ btn.innerText = orig; btn.disabled = false; }, 1200);
+  } catch(err){
+    if(err.message === 'SLUG_DUPLICADO'){
+      erroEl.innerText = 'Esse nome de link já está em uso, escolha outro.';
+      erroEl.style.display = 'block';
+    } else {
+      alert('Erro ao salvar link: ' + err.message);
+    }
+    btn.innerText = orig; btn.disabled = false;
+  }
+};
+
+window.salvarConfigPublica = async function(){
+  if(!usuarioLogado) return;
+  const btn = document.getElementById('btnSalvarConfigPublica');
+  const orig = btn.innerText;
+  btn.innerText = 'Salvando...'; btn.disabled = true;
+
+  try {
+    // Se digitou slug mas não clicou em "Salvar link", tenta validar/salvar se mudou
+    const slugDigitado = normalizarSlug(document.getElementById('pubSlugInput').value);
+    if(slugDigitado && slugDigitado !== (dados.config.slug || '')){
+      await window.salvarSlugPublico();
+    }
+
+    const whatsappStudioRaw = document.getElementById('pubWhatsapp').value.trim();
+    const descricaoCurta = document.getElementById('pubDescricaoCurta').value.trim().slice(0, 160);
+    const mostrarNomeDona = document.getElementById('pubMostrarDona').checked;
+    const agendamentoAtivo = document.getElementById('pubAgendamentoAtivo').checked;
+    const confirmacaoAutomatica = document.getElementById('pubConfirmacaoAuto').checked;
+    const antecedenciaMinimaHoras = Math.max(0, parseInt(document.getElementById('pubAntecedenciaMin').value, 10) || 0);
+    const antecedenciaMaximaDias = Math.max(1, parseInt(document.getElementById('pubAntecedenciaMax').value, 10) || 30);
+    const intervaloEntreAtendimentosMin = parseInt(document.getElementById('pubIntervaloMin').value, 10) || 0;
+
+    // Valida faixas de horário
+    for(let d=0; d<=6; d++){
+      for(const fx of (horariosTrabalhoEdit[d] || [])){
+        if(!fx.inicio || !fx.fim || fx.inicio >= fx.fim){
+          throw new Error(`Horário inválido em ${DIAS_SEMANA_LABELS[d]}: início deve ser menor que fim.`);
+        }
+      }
+    }
+
+    const privPayload = {
+      whatsappStudio: whatsappStudioRaw,
+      descricaoCurta,
+      mostrarNomeDona,
+      agendamentoAtivo,
+      confirmacaoAutomatica,
+      antecedenciaMinimaHoras,
+      antecedenciaMaximaDias,
+      intervaloEntreAtendimentosMin,
+      horariosTrabalho: horariosTrabalhoEdit,
+      diasBloqueados: diasBloqueadosEdit
+    };
+
+    await setDoc(doc(db, 'configuracoes', usuarioLogado.uid), privPayload, { merge: true });
+    dados.config = { ...dados.config, ...privPayload };
+    await sincronizarPerfilPublico();
+    await sincronizarTodosServicosPublicos();
+    await sincronizarOcupacaoFutura();
+
+    btn.innerText = 'Configurações salvas ✓';
+    setTimeout(()=>{ btn.innerText = orig; btn.disabled = false; }, 1400);
+  } catch(err){
+    alert('Erro: ' + err.message);
+    btn.innerText = orig; btn.disabled = false;
+  }
+};
+
+window.copiarLinkPublico = async function(){
+  const url = getLinkPublico(dados.config.slug);
+  if(!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    alert('Link copiado! Cole na bio do seu Instagram ou envie para suas clientes.');
+  } catch(e){
+    prompt('Copie seu link:', url);
+  }
+};
+
+function horaParaMinutos(hhmm){
+  const [h, m] = String(hhmm || '00:00').split(':').map(n => parseInt(n, 10) || 0);
+  return h * 60 + m;
+}
+function minutosParaHora(min){
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+}
+
+async function sincronizarServicoPublico(servicoId, s){
+  if(!usuarioLogado || !servicoId) return;
+  try {
+    const refPub = doc(db, 'publicProfiles', usuarioLogado.uid, 'servicosPublicos', servicoId);
+    const visivel = s.visivelNoAgendamento !== false;
+    if(!visivel){
+      await deleteDoc(refPub).catch(()=>{});
+      return;
+    }
+    await setDoc(refPub, {
+      nome: s.nome || '',
+      preco: Number(s.valor) || 0,
+      duracaoMin: parseInt(s.duracao, 10) || 60,
+      descricaoPublica: String(s.descricaoPublica || '').slice(0, 120),
+      ordem: (s.ordem !== undefined && s.ordem !== '' && !isNaN(Number(s.ordem))) ? Number(s.ordem) : 9999,
+      ativo: true
+    }, { merge: true });
+  } catch(e){
+    console.warn('[ServicosPublicos] Erro ao sincronizar:', e);
+  }
+}
+
+async function sincronizarTodosServicosPublicos(){
+  if(!usuarioLogado || !dados.config.slug) return;
+  await Promise.allSettled(dados.servicos.map(s => sincronizarServicoPublico(s.id, s)));
+}
+
+async function sincronizarOcupacaoDia(data){
+  if(!usuarioLogado || !data) return;
+  try {
+    const intervalos = dados.agendamentos
+      .filter(a => a.data === data && (a.status === 'agendado' || a.status === 'concluido'))
+      .map(a => {
+        const ini = horaParaMinutos(a.hora);
+        const dur = parseInt(a.duracao_min, 10) || 60;
+        return { inicioMin: ini, fimMin: Math.min(1440, ini + dur) };
+      });
+    await setDoc(doc(db, 'publicProfiles', usuarioLogado.uid, 'ocupacao', data), {
+      intervalos
+    }, { merge: true });
+  } catch(e){
+    console.warn('[Ocupacao] Erro ao sincronizar dia:', data, e);
+  }
+}
+
+async function sincronizarOcupacaoFutura(){
+  if(!usuarioLogado || !dados.config.slug) return;
+  const hoje = hojeLocal();
+  const datas = [...new Set(
+    dados.agendamentos
+      .filter(a => a.data >= hoje && (a.status === 'agendado' || a.status === 'concluido'))
+      .map(a => a.data)
+  )];
+  await Promise.allSettled(datas.map(d => sincronizarOcupacaoDia(d)));
+}
+
+window.compartilharLinkWhatsapp = function(){
+  const url = getLinkPublico(dados.config.slug);
+  if(!url) return;
+  const nome = dados.config.nomeEmpresa || 'meu estúdio';
+  const msg = encodeURIComponent(`Olá! Agora você pode agendar seu horário online no ${nome} por aqui: ${url}`);
+  window.open(`https://wa.me/?text=${msg}`, '_blank');
 };
 
 /* ---------- FILTROS DE TEMPO ---------- */
@@ -1628,12 +2289,18 @@ document.getElementById('formAgendamento').addEventListener('submit', async e=>{
     custo: totalCusto,
     data, hora, obs, uid: usuarioLogado.uid
   };
+  const dataAnterior = id ? (dados.agendamentos.find(x=>x.id===id)?.data || '') : '';
   try {
     if(id){
       await updateDoc(doc(db,'agendamentos',id), obj);
+      const idx = dados.agendamentos.findIndex(x=>x.id===id);
+      if(idx >= 0) dados.agendamentos[idx] = { ...dados.agendamentos[idx], ...obj };
     } else {
-      await addDoc(collection(db,'agendamentos'), {...obj, status:'agendado'});
+      const refAg = await addDoc(collection(db,'agendamentos'), {...obj, status:'agendado'});
+      dados.agendamentos.push({ id: refAg.id, ...obj, status:'agendado' });
     }
+    await sincronizarOcupacaoDia(data);
+    if(dataAnterior && dataAnterior !== data) await sincronizarOcupacaoDia(dataAnterior);
     fecharModais();
   } catch(err){ alert('Erro: '+err.message); }
   finally { btn.innerText='Salvar'; btn.disabled=false; }
@@ -1644,7 +2311,11 @@ window.excluirAgendamento = async function(id){
   let msg = 'Excluir este agendamento?';
   if(a.status==='concluido') msg = 'Este agendamento já foi concluído. Excluir o agendamento NÃO remove a entrada financeira já registrada.\n\nContinuar?';
   if(!confirm(msg)) return;
-  try { await deleteDoc(doc(db,'agendamentos',id)); } catch(e){ alert('Erro: '+e.message); }
+  try {
+    await deleteDoc(doc(db,'agendamentos',id));
+    dados.agendamentos = dados.agendamentos.filter(x=>x.id!==id);
+    await sincronizarOcupacaoDia(a.data);
+  } catch(e){ alert('Erro: '+e.message); }
 };
 
 /* ---------- CONCLUIR ---------- */
@@ -1815,6 +2486,9 @@ window.abrirModalServico = function(){
   document.getElementById('servicoId').value='';
   document.getElementById('servicoModalTitle').innerText='Novo Serviço';
   document.getElementById('servicoDuracao').value = 120;
+  document.getElementById('servicoVisivelPublico').checked = true;
+  document.getElementById('servicoDescricaoPublica').value = '';
+  document.getElementById('servicoOrdem').value = '';
   document.getElementById('servicoPreview').style.display='none';
 };
 window.editarServico = function(id){
@@ -1827,6 +2501,9 @@ window.editarServico = function(id){
   document.getElementById('servicoCusto').value = s.custo;
   document.getElementById('servicoValor').value = s.valor;
   document.getElementById('servicoDuracao').value = s.duracao||120;
+  document.getElementById('servicoVisivelPublico').checked = s.visivelNoAgendamento !== false;
+  document.getElementById('servicoDescricaoPublica').value = s.descricaoPublica || '';
+  document.getElementById('servicoOrdem').value = (s.ordem !== undefined && s.ordem !== 9999) ? s.ordem : '';
   atualizarPreviewServico();
 };
 function atualizarPreviewServico(){
@@ -1848,24 +2525,36 @@ document.getElementById('formServico').addEventListener('submit', async e=>{
   e.preventDefault();
   const btn = document.getElementById('btnSalvarServico');
   const id = document.getElementById('servicoId').value;
+  const ordemVal = document.getElementById('servicoOrdem').value.trim();
   const obj = {
     nome: document.getElementById('servicoNome').value.trim(),
     custo: parseFloat(document.getElementById('servicoCusto').value)||0,
     valor: parseFloat(document.getElementById('servicoValor').value)||0,
     duracao: parseInt(document.getElementById('servicoDuracao').value)||0,
+    visivelNoAgendamento: document.getElementById('servicoVisivelPublico').checked,
+    descricaoPublica: document.getElementById('servicoDescricaoPublica').value.trim().slice(0, 120),
+    ordem: ordemVal !== '' ? parseInt(ordemVal, 10) : 9999,
     uid: usuarioLogado.uid
   };
   btn.innerText='Salvando...'; btn.disabled=true;
   try {
+    let savedId = id;
     if(id) await updateDoc(doc(db,'servicos',id), obj);
-    else await addDoc(collection(db,'servicos'), obj);
+    else {
+      const refSv = await addDoc(collection(db,'servicos'), obj);
+      savedId = refSv.id;
+    }
+    await sincronizarServicoPublico(savedId, obj);
     fecharModais();
   } catch(err){ alert('Erro: '+err.message); }
   finally { btn.innerText='Salvar'; btn.disabled=false; }
 });
 window.excluirServico = async function(id){
   if(!confirm('Excluir este serviço? Agendamentos e transações já criados não serão afetados.')) return;
-  try { await deleteDoc(doc(db,'servicos',id)); } catch(e){ alert('Erro: '+e.message); }
+  try {
+    await deleteDoc(doc(db,'servicos',id));
+    await deleteDoc(doc(db,'publicProfiles',usuarioLogado.uid,'servicosPublicos',id)).catch(()=>{});
+  } catch(e){ alert('Erro: '+e.message); }
 };
 
 /* ---------- MODAL CLIENTE ---------- */
