@@ -1435,8 +1435,11 @@ function gerenciarAcesso30Dias(user){
     }
   }
 
-  // Escuta alterações em tempo real nos documentos de acesso (usuarios/{uid}, usuarios/{email}, assinaturas/{email})
-  // Se você editar dataExpiracao ou status no Console do Firebase ou pelo Apps Script, aplica na hora sem sobrescrever!
+  let initEmailDone = false;
+  let initAssDone = false;
+
+  // Escuta alterações em tempo real nos documentos de acesso:
+  // 1) usuarios/{uid} é a fonte principal quando você edita manualmente pelo UID no Console.
   const unsub1 = onSnapshot(refUid, snap=>{
     if(snap.exists() && snap.data()?.dataExpiracao){
       aplicarEstadoAcesso(snap.data(), refUid);
@@ -1445,20 +1448,23 @@ function gerenciarAcesso30Dias(user){
     }
   }, ()=>inicializarSeNecessario());
 
+  // 2) usuarios/{email} e assinaturas/{email}: ignoram o primeiro snapshot inicial para não
+  //    sobrescrever uma edição feita em usuarios/{uid}; reagem apenas a atualizações novas (ex: Apps Script).
   const unsub2 = onSnapshot(refEmail, snap=>{
-    if(snap.exists() && snap.data()?.dataExpiracao){
-      // Se o documento por email foi atualizado externamente (ex: Apps Script), reflete no estado atual
-      if(snap.metadata && !snap.metadata.hasPendingWrites){
-        aplicarEstadoAcesso(snap.data(), refEmail);
-      }
+    if(!initEmailDone){ initEmailDone = true; return; }
+    if(snap.exists() && snap.data()?.dataExpiracao && !snap.metadata?.hasPendingWrites){
+      const novaExp = snap.data().dataExpiracao;
+      updateDoc(refUid, { dataExpiracao: novaExp, status: snap.data().status || 'ativo' }).catch(()=>{});
+      aplicarEstadoAcesso(snap.data(), refEmail);
     }
   }, ()=>{});
 
   const unsub3 = onSnapshot(refAssinatura, snap=>{
-    if(snap.exists() && snap.data()?.dataExpiracao){
-      if(snap.metadata && !snap.metadata.hasPendingWrites){
-        aplicarEstadoAcesso(snap.data(), refAssinatura);
-      }
+    if(!initAssDone){ initAssDone = true; return; }
+    if(snap.exists() && snap.data()?.dataExpiracao && !snap.metadata?.hasPendingWrites){
+      const novaExp = snap.data().dataExpiracao;
+      updateDoc(refUid, { dataExpiracao: novaExp, status: snap.data().status || 'ativo' }).catch(()=>{});
+      aplicarEstadoAcesso(snap.data(), refAssinatura);
     }
   }, ()=>{});
 
@@ -3762,7 +3768,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=7', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=8', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
