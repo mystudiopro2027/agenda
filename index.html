@@ -302,7 +302,7 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 .workday-name{font-weight:600;font-size:.84rem;color:var(--text)}
 .workday-slots{display:flex;flex-direction:column;gap:6px}
 .workday-slot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.workday-slot input[type="time"]{flex:1;min-width:105px;padding:7px 10px;font-size:.82rem}
+.workday-slot input[type="time"],.workday-slot select{flex:1;min-width:95px;padding:8px 10px;font-size:.85rem;font-weight:600}
 .chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .date-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--border-strong);
   border-radius:999px;padding:4px 10px;font-size:.76rem;color:var(--text-2);font-weight:600}
@@ -674,9 +674,23 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 
     <div class="card">
       <h3><i class="fas fa-link" style="color:var(--primary)"></i> Meu link de agendamento</h3>
-      <p style="font-size:.8rem;color:var(--text-soft);margin-bottom:12px;line-height:1.45">
+      <p style="font-size:.8rem;color:var(--text-soft);margin-bottom:10px;line-height:1.45">
         Envie este link para suas clientes agendarem online pelo celular, sem precisar instalar nada.
       </p>
+
+      <div class="info-banner" style="margin-bottom:14px">
+        <i class="fas fa-lightbulb"></i>
+        <div style="font-size:.78rem;line-height:1.45">
+          <b>Como configurar em 3 passos:</b><br>
+          1. Crie o nome do link e ative o agendamento online.<br>
+          2. Preencha seu WhatsApp, regras e horários de atendimento.<br>
+          3. Clique em <b>"Salvar tudo e publicar"</b> no final deste bloco para gravar tudo.
+        </div>
+      </div>
+
+      <div style="font-size:.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">
+        Passo 1 · Link e ativação
+      </div>
 
       <div class="switch-row">
         <div>
@@ -712,6 +726,9 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
       </div>
 
       <div class="divider"></div>
+      <div style="font-size:.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px">
+        Passo 2 · Contato e regras
+      </div>
 
       <div class="form-group">
         <label class="field-label">WhatsApp público do estúdio (com DDD)</label>
@@ -767,6 +784,9 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
       </div>
 
       <div class="divider"></div>
+      <div style="font-size:.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">
+        Passo 3 · Horários e dias bloqueados
+      </div>
       <label class="field-label" style="margin-bottom:8px">Horários de trabalho (adicione 2 faixas para pausa de almoço)</label>
       <div id="pubHorariosTrabalhoList"></div>
 
@@ -778,8 +798,15 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
       </div>
       <div id="pubDiasBloqueadosList" class="chip-list"></div>
 
-      <button type="button" class="btn btn-primary btn-block" style="margin-top:16px" id="btnSalvarConfigPublica" onclick="salvarConfigPublica()">
-        Salvar configurações do link
+      <div class="info-banner warn-banner" style="margin-top:16px;margin-bottom:10px">
+        <i class="fas fa-exclamation-circle"></i>
+        <div style="font-size:.78rem">
+          <b>Importante:</b> após alterar WhatsApp, horários ou bloqueios acima, clique no botão abaixo para salvar e atualizar seu link.
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-block" id="btnSalvarConfigPublica" onclick="salvarConfigPublica()">
+        <i class="fas fa-check-circle"></i> Salvar tudo e publicar meu link
       </button>
     </div>
 
@@ -1758,6 +1785,20 @@ document.getElementById('pubSlugInput')?.addEventListener('input', e=>{
   document.getElementById('pubSlugErro').style.display = 'none';
 });
 
+function gerarOpcoesHorarioSelect(valorAtual){
+  const opcoes = [];
+  for(let h=6; h<=23; h++){
+    for(let m=0; m<60; m+=15){
+      opcoes.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
+    }
+  }
+  if(valorAtual && !opcoes.includes(valorAtual)){
+    opcoes.push(valorAtual);
+    opcoes.sort();
+  }
+  return opcoes.map(o => `<option value="${o}" ${o===valorAtual ? 'selected' : ''}>${o}</option>`).join('');
+}
+
 function renderHorariosTrabalho(){
   const cont = document.getElementById('pubHorariosTrabalhoList');
   if(!cont) return;
@@ -1777,9 +1818,9 @@ function renderHorariosTrabalho(){
       </div>
       ${aberto ? `<div class="workday-slots">${faixas.map((fx, idx)=>`
         <div class="workday-slot">
-          <input type="time" value="${fx.inicio}" onchange="atualizarFaixaTrabalho(${d},${idx},'inicio',this.value)">
+          <select onchange="atualizarFaixaTrabalho(${d},${idx},'inicio',this.value)">${gerarOpcoesHorarioSelect(fx.inicio)}</select>
           <span style="font-size:.78rem;color:var(--text-soft)">às</span>
-          <input type="time" value="${fx.fim}" onchange="atualizarFaixaTrabalho(${d},${idx},'fim',this.value)">
+          <select onchange="atualizarFaixaTrabalho(${d},${idx},'fim',this.value)">${gerarOpcoesHorarioSelect(fx.fim)}</select>
           <button type="button" class="btn btn-xs btn-ghost" style="color:var(--danger)" onclick="removerFaixaTrabalho(${d},${idx})"><i class="fas fa-times"></i></button>
         </div>
       `).join('')}</div>` : ''}
@@ -3793,7 +3834,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=10', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=11', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
