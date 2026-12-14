@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // 1) DADOS PRIVADOS DA USUÁRIA (MANTIDOS E PROTEGIDOS)
+    // =========================================================================
+
+    // Configurações privadas da usuária (inclui assinatura e dados do estúdio)
+    match /configuracoes/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Controle de usuários e assinaturas (acesso autenticado)
+    match /usuarios/{docId} {
+      allow read, write: if request.auth != null;
+    }
+
+    match /assinaturas/{docId} {
+      allow read, write: if request.auth != null;
+    }
+
+    // Demais coleções privadas na raiz (servicos, clientes, agendamentos, transacoes)
+    // Cada documento pertence exclusivamente ao uid da dona.
+    match /{collection}/{docId} {
+      allow read, delete: if request.auth != null
+                          && request.auth.uid == resource.data.uid;
+
+      allow create:       if request.auth != null
+                          && request.auth.uid == request.resource.data.uid;
+
+      allow update:       if request.auth != null
+                          && request.auth.uid == resource.data.uid
+                          && request.auth.uid == request.resource.data.uid;
+    }
+
+    // =========================================================================
+    // 2) ÍNDICE DE SLUGS ÚNICOS (?studio=<slug>)
+    // =========================================================================
+    // Leitura pública: apenas para resolver slug -> uid na página pública.
+    // Escrita: somente usuária autenticada vinculando/liberando o próprio uid.
+    match /slugs/{slug} {
+      allow read: if true;
+
+      allow create: if request.auth != null
+                    && slug.matches('^[a-z0-9-]{3,30}$')
+                    && !(slug in ['admin', 'login', 'app', 'api', 'suporte', 'mystudiopro', 'agendar', 'cadastro'])
+                    && request.resource.data.keys().hasOnly(['uid', 'criadoEm'])
+                    && request.resource.data.uid == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if request.auth != null
+                    && resource.data.uid == request.auth.uid;
+    }
+
+    // =========================================================================
+    // 3) PERFIL PÚBLICO DO ESTÚDIO (SEM DADOS FINANCEIROS OU DE CLIENTES)
+    // =========================================================================
+    match /publicProfiles/{uid} {
+      // Leitura pública para exibir catálogo, logo e regras de horário
+      allow read: if true;
+
+      // Apenas a própria dona pode criar/editar/excluir seu perfil público
+      allow write: if request.auth != null && request.auth.uid == uid;
+
+      // Serviços públicos espelhados (apenas nome, preco, duracaoMin, descricaoPublica, ordem, ativo)
+      // Nunca contém custo de material, margem ou lucro.
+      match /servicosPublicos/{servicoId} {
+        allow read: if true;
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // Ocupação consolidada do dia (apenas intervalos { inicioMin, fimMin })
+      // Sem nome de cliente, sem telefone, sem serviço e sem valor.
+      match /ocupacao/{data} {
+        allow read: if true;
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // Reservas pendentes temporárias (seguram o horário por 24h até a dona confirmar/recusar)
+      // Contém apenas { data, inicioMin, fimMin, expiraEm } — zero dados pessoais.
+      match /reservasPendentes/{reservaId} {
+        allow read: if true;
+
+        allow create: if request.resource.data.keys().hasOnly(['data', 'inicioMin', 'fimMin', 'expiraEm'])
+                      && request.resource.data.data is string
+                      && request.resource.data.data.matches('^\\d{4}-\\d{2}-\\d{2}$')
+                      && request.resource.data.inicioMin is int
+                      && request.resource.data.fimMin is int
+                      && request.resource.data.inicioMin >= 0
+                      && request.resource.data.fimMin > request.resource.data.inicioMin
+                      && request.resource.data.fimMin <= 1440
+                      && request.resource.data.expiraEm is timestamp
+                      && request.resource.data.expiraEm > request.time;
+
+        allow update, delete: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // =========================================================================
+    // 4) SOLICITAÇÕES DE AGENDAMENTO (CRIAÇÃO PÚBLICA, GESTÃO PRIVADA)
+    // =========================================================================
+    match /users/{uid}/solicitacoesAgendamento/{solicitacaoId} {
+      // Somente a dona logada pode ler, confirmar, recusar ou excluir solicitações
+      allow read, update, delete: if request.auth != null && request.auth.uid == uid;
+
+      // Cliente final (sem login) pode apenas CRIAR uma solicitação validada
+      allow create: if get(/databases/$(database)/documents/publicProfiles/$(uid)).data.agendamentoAtivo == true
+                    && request.resource.data.keys().hasOnly([
+                         'origem', 'status', 'clienteNome', 'clienteWhatsapp',
+                         'servicos', 'valorTotal', 'duracaoTotalMin',
+                         'data', 'horaInicio', 'horaFim', 'observacao',
+                         'criadoEm', 'expiraEm', 'reservaId'
+                       ])
+                    && request.resource.data.origem == 'link_publico'
+                    && (
+                         request.resource.data.status == 'pendente'
+                         || (
+                              request.resource.data.status == 'agendado'
+                              && get(/databases/$(database)/documents/publicProfiles/$(uid)).data.confirmacaoAutomatica == true
+                            )
+                       )
+                    && request.resource.data.clienteNome is string
+                    && request.resource.data.clienteNome.size() >= 2
+                    && request.resource.data.clienteNome.size() <= 80
+                    && request.resource.data.clienteWhatsapp is string
+                    && request.resource.data.clienteWhatsapp.matches('^55\\d{10,11}$')
+                    && request.resource.data.servicos is list
+                    && request.resource.data.servicos.size() >= 1
+                    && request.resource.data.servicos.size() <= 10
+                    && request.resource.data.valorTotal is number
+                    && request.resource.data.valorTotal >= 0
+                    && request.resource.data.duracaoTotalMin is int
+                    && request.resource.data.duracaoTotalMin > 0
+                    && request.resource.data.duracaoTotalMin <= 720
+                    && request.resource.data.data is string
+                    && request.resource.data.data.matches('^\\d{4}-\\d{2}-\\d{2}$')
+                    && request.resource.data.horaInicio is string
+                    && request.resource.data.horaInicio.matches('^\\d{2}:\\d{2}$')
+                    && request.resource.data.horaFim is string
+                    && request.resource.data.horaFim.matches('^\\d{2}:\\d{2}$')
+                    && request.resource.data.observacao is string
+                    && request.resource.data.observacao.size() <= 200
+                    && request.resource.data.reservaId is string
+                    && request.resource.data.reservaId.size() <= 80
+                    && request.resource.data.criadoEm == request.time
+                    && request.resource.data.expiraEm is timestamp
+                    && request.resource.data.expiraEm > request.time;
+    }
+  }
+}
