@@ -1477,6 +1477,13 @@ function iniciar(uid){
     dados.transacoes.sort((a,b)=>new Date(b.data)-new Date(a.data));
     atualizarDashboard(); renderLancamentos();
   }));
+  unsubs.push(onSnapshot(collection(db,'users',uid,'solicitacoesAgendamento'), snap=>{
+    dados.solicitacoes=[]; snap.forEach(d=>dados.solicitacoes.push({id:d.id,...d.data()}));
+    processarSolicitacoesRecebidas(uid);
+    renderSolicitacoes();
+  }, err=>{
+    console.warn('[Solicitacoes] Aviso ao escutar solicitações:', err);
+  }));
 }
 
 /* ---------- HEADER / CONFIG ---------- */
@@ -1975,6 +1982,257 @@ async function sincronizarOcupacaoFutura(){
   )];
   await Promise.allSettled(datas.map(d => sincronizarOcupacaoDia(d)));
 }
+
+/* ---------- SOLICITAÇÕES ONLINE (LADO DA DONA) ---------- */
+const solicitacoesProcessando = new Set();
+
+function parseExpiraMs(expiraEm){
+  if(!expiraEm) return 0;
+  if(typeof expiraEm.toDate === 'function') return expiraEm.toDate().getTime();
+  const d = new Date(expiraEm);
+  return isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
+function formatarWhatsappBr(wa){
+  let d = String(wa || '').replace(/\D/g, '');
+  if(d.startsWith('55') && d.length > 11) d = d.slice(2);
+  return formatarTelefone(d);
+}
+
+async function buscarOuCriarClientePorWhatsapp(nome, whatsapp){
+  const targetWa = telefoneWa(whatsapp);
+  const existente = dados.clientes.find(c => c.telefone && telefoneWa(c.telefone) === targetWa);
+  if(existente) return existente;
+
+  const telFormatado = formatarWhatsappBr(whatsapp);
+  const novo = {
+    nome: nome.trim(),
+    telefone: telFormatado,
+    aniversario: '',
+    obs: 'Cadastrada via link de agendamento online',
+    uid: usuarioLogado.uid
+  };
+  const ref = await addDoc(collection(db, 'clientes'), novo);
+  const criado = { id: ref.id, ...novo };
+  dados.clientes.push(criado);
+  return criado;
+}
+
+async function converterSolicitacaoEmAgendamento(s){
+  const cliente = await buscarOuCriarClientePorWhatsapp(s.clienteNome, s.clienteWhatsapp);
+  const servicosMapeados = (s.servicos || []).map(sv => {
+    const localSv = dados.servicos.find(x => x.id === sv.servicoId);
+    return {
+      id: sv.servicoId || '',
+      nome: sv.nome || localSv?.nome || 'Serviço',
+      valor: Number(sv.preco ?? localSv?.valor ?? 0),
+      custo: Number(localSv?.custo ?? 0),
+      duracao: parseInt(sv.duracaoMin ?? localSv?.duracao ?? 60, 10) || 60
+    };
+  });
+  const totalValor = Number(s.valorTotal ?? servicosMapeados.reduce((a,x)=>a+x.valor,0));
+  const totalCusto = servicosMapeados.reduce((a,x)=>a+x.custo,0);
+  const totalDur = parseInt(s.duracaoTotalMin ?? servicosMapeados.reduce((a,x)=>a+x.duracao,0), 10) || 60;
+
+  const agObj = {
+    cliente_id: cliente.id,
+    cliente_nome: cliente.nome,
+    cliente_telefone: cliente.telefone || formatarWhatsappBr(s.clienteWhatsapp),
+    servicos: servicosMapeados,
+    servico_id: servicosMapeados.length === 1 ? servicosMapeados[0].id : '',
+    servico_nome: servicosMapeados.map(x=>x.nome).join(' + '),
+    duracao_min: totalDur,
+    valor_cobrado: totalValor,
+    custo: totalCusto,
+    data: s.data,
+    hora: s.horaInicio,
+    obs: s.observacao || '',
+    origem: 'link_publico',
+    solicitacao_id: s.id,
+    status: 'agendado',
+    uid: usuarioLogado.uid
+  };
+  const refAg = await addDoc(collection(db, 'agendamentos'), agObj);
+  dados.agendamentos.push({ id: refAg.id, ...agObj });
+  await sincronizarOcupacaoDia(s.data);
+  return refAg.id;
+}
+
+async function processarSolicitacoesRecebidas(uid){
+  const agoraMs = Date.now();
+  for(const s of dados.solicitacoes){
+    if(solicitacoesProcessando.has(s.id)) continue;
+
+    // 1) Verifica pendentes expiradas (>24h) e libera reserva pública
+    if(s.status === 'pendente'){
+      const expMs = parseExpiraMs(s.expiraEm);
+      if(expMs > 0 && agoraMs > expMs){
+        solicitacoesProcessando.add(s.id);
+        s.status = 'expirada';
+        try {
+          await updateDoc(doc(db, 'users', uid, 'solicitacoesAgendamento', s.id), { status: 'expirada' });
+          if(s.reservaId){
+            await deleteDoc(doc(db, 'publicProfiles', uid, 'reservasPendentes', s.reservaId)).catch(()=>{});
+          }
+        } catch(e){ console.warn('[Solicitacoes] Erro ao expirar:', e); }
+        finally { solicitacoesProcessando.delete(s.id); }
+      }
+    }
+
+    // 2) Se foi criada com confirmacaoAutomatica (status === 'agendado') e ainda não virou agendamento interno
+    if(s.status === 'agendado' && !s.agendamentoCriadoId){
+      solicitacoesProcessando.add(s.id);
+      try {
+        const agId = await converterSolicitacaoEmAgendamento(s);
+        await updateDoc(doc(db, 'users', uid, 'solicitacoesAgendamento', s.id), {
+          status: 'confirmada',
+          agendamentoCriadoId: agId
+        });
+        if(s.reservaId){
+          await deleteDoc(doc(db, 'publicProfiles', uid, 'reservasPendentes', s.reservaId)).catch(()=>{});
+        }
+      } catch(e){ console.warn('[Solicitacoes] Erro ao auto-confirmar:', e); }
+      finally { solicitacoesProcessando.delete(s.id); }
+    }
+  }
+}
+
+function renderSolicitacoes(){
+  const pendentes = dados.solicitacoes.filter(s => s.status === 'pendente')
+    .sort((a,b) => (a.data + a.horaInicio).localeCompare(b.data + b.horaInicio));
+  const expiradas = dados.solicitacoes.filter(s => s.status === 'expirada')
+    .sort((a,b) => (b.data + b.horaInicio).localeCompare(a.data + a.horaInicio))
+    .slice(0, 5);
+
+  const qtd = pendentes.length;
+
+  // Badge na navegação
+  const badgeNav = document.getElementById('badgeSolicitacoesNav');
+  if(badgeNav){
+    badgeNav.innerText = qtd > 99 ? '99+' : String(qtd);
+    badgeNav.classList.toggle('show', qtd > 0);
+  }
+
+  // Destaque na tela inicial
+  const alertaInicio = document.getElementById('alertaSolicitacoesInicio');
+  if(alertaInicio){
+    if(qtd > 0){
+      alertaInicio.innerHTML = `<div class="solicitacao-alert" onclick="abrirAba('tab-agenda')">
+        <div>
+          <strong style="font-size:.92rem;color:var(--accent)"><i class="fas fa-bell" style="color:var(--primary)"></i> ${qtd} ${qtd===1 ? 'solicitação de agendamento' : 'solicitações de agendamento'}</strong>
+          <div style="font-size:.78rem;color:var(--text-2);margin-top:2px">Toque para confirmar ou recusar pedidos do seu link</div>
+        </div>
+        <span class="btn btn-primary btn-xs">Ver</span>
+      </div>`;
+    } else {
+      alertaInicio.innerHTML = '';
+    }
+  }
+
+  // Seção na aba Agenda
+  const sec = document.getElementById('secaoSolicitacoes');
+  const listaEl = document.getElementById('listaSolicitacoes');
+  const qtdEl = document.getElementById('qtdSolicitacoesAgenda');
+  if(!sec || !listaEl) return;
+
+  if(!pendentes.length && !expiradas.length){
+    sec.style.display = 'none';
+    return;
+  }
+
+  sec.style.display = 'block';
+  if(qtdEl) qtdEl.innerText = `${qtd} ${qtd===1 ? 'pendente' : 'pendentes'}`;
+
+  const renderItem = (s, isExp) => {
+    const servsNome = (s.servicos || []).map(x => x.nome).join(' + ');
+    const telFmt = formatarWhatsappBr(s.clienteWhatsapp);
+    return `<div class="agenda-item" style="${isExp ? 'opacity:.65;border-style:dashed' : ''}">
+      <div class="agenda-header">
+        <span class="agenda-hora">${fmtData(s.data)} · ${s.horaInicio}</span>
+        ${isExp ? '<span class="tag tag-slate">Expirada (24h)</span>' : '<span class="tag tag-amber">Pendente</span>'}
+      </div>
+      <div class="agenda-body">
+        <div class="agenda-cliente">${esc(s.clienteNome)} <span style="font-size:.76rem;color:var(--text-soft);font-weight:400">(${esc(telFmt)})</span></div>
+        <div class="agenda-servico">${esc(servsNome)} · ${s.duracaoTotalMin||0}min</div>
+        <div class="agenda-valor">${fmt(s.valorTotal||0)}</div>
+        ${s.observacao ? `<div style="font-size:.76rem;color:var(--text-soft);margin-top:2px"><i class="fas fa-comment-alt"></i> ${esc(s.observacao)}</div>` : ''}
+      </div>
+      <div class="agenda-actions">
+        ${!isExp ? `
+          <button class="btn btn-xs btn-success" onclick="confirmarSolicitacao('${s.id}')"><i class="fas fa-check"></i> Confirmar</button>
+          <button class="btn btn-xs btn-outline" style="color:var(--danger);border-color:var(--danger)" onclick="recusarSolicitacao('${s.id}')"><i class="fas fa-times"></i> Recusar</button>
+          <button class="btn btn-xs btn-outline" onclick="whatsappSolicitacao('${s.id}')"><i class="fab fa-whatsapp" style="color:#25D366"></i> WhatsApp</button>
+        ` : `
+          <button class="btn btn-xs btn-outline" onclick="whatsappSolicitacao('${s.id}')"><i class="fab fa-whatsapp" style="color:#25D366"></i> Chamar</button>
+          <button class="btn btn-xs btn-ghost" style="color:var(--danger)" onclick="excluirSolicitacao('${s.id}')"><i class="fas fa-trash"></i></button>
+        `}
+      </div>
+    </div>`;
+  };
+
+  listaEl.innerHTML = pendentes.map(s => renderItem(s, false)).join('') + expiradas.map(s => renderItem(s, true)).join('');
+}
+
+window.confirmarSolicitacao = async function(id){
+  const s = dados.solicitacoes.find(x => x.id === id);
+  if(!s || !usuarioLogado) return;
+  try {
+    const agId = await converterSolicitacaoEmAgendamento(s);
+    await updateDoc(doc(db, 'users', usuarioLogado.uid, 'solicitacoesAgendamento', s.id), {
+      status: 'confirmada',
+      agendamentoCriadoId: agId
+    });
+    if(s.reservaId){
+      await deleteDoc(doc(db, 'publicProfiles', usuarioLogado.uid, 'reservasPendentes', s.reservaId)).catch(()=>{});
+    }
+    const servsNome = (s.servicos || []).map(x => x.nome).join(' + ');
+    const tpl = dados.config.templateLembrete || 'Oi {nome}! Seu horário para {servico} em {data} às {hora} está confirmado! 💕';
+    const msg = aplicarTemplate(tpl, {
+      nome: s.clienteNome,
+      servico: servsNome,
+      data: fmtData(s.data),
+      hora: s.horaInicio
+    });
+    abrirWa(s.clienteWhatsapp, msg);
+  } catch(e){
+    alert('Erro ao confirmar solicitação: ' + e.message);
+  }
+};
+
+window.recusarSolicitacao = async function(id){
+  const s = dados.solicitacoes.find(x => x.id === id);
+  if(!s || !usuarioLogado) return;
+  if(!confirm(`Recusar a solicitação de ${s.clienteNome} para ${fmtData(s.data)} às ${s.horaInicio}?`)) return;
+  try {
+    await updateDoc(doc(db, 'users', usuarioLogado.uid, 'solicitacoesAgendamento', s.id), {
+      status: 'recusada'
+    });
+    if(s.reservaId){
+      await deleteDoc(doc(db, 'publicProfiles', usuarioLogado.uid, 'reservasPendentes', s.reservaId)).catch(()=>{});
+    }
+    if(confirm('Horário liberado! Deseja abrir o WhatsApp para enviar uma mensagem educada sugerindo outro horário?')){
+      const msg = `Oi ${s.clienteNome}! Recebi seu pedido de agendamento para ${fmtData(s.data)} às ${s.horaInicio}, mas infelizmente não vou conseguir te atender nesse horário. Podemos escolher outro dia ou horário? 💕`;
+      abrirWa(s.clienteWhatsapp, msg);
+    }
+  } catch(e){
+    alert('Erro ao recusar solicitação: ' + e.message);
+  }
+};
+
+window.whatsappSolicitacao = function(id){
+  const s = dados.solicitacoes.find(x => x.id === id);
+  if(!s) return;
+  const servsNome = (s.servicos || []).map(x => x.nome).join(' + ');
+  const msg = `Oi ${s.clienteNome}! Tudo bem? Vi seu pedido de agendamento para ${servsNome} em ${fmtData(s.data)} às ${s.horaInicio}.`;
+  abrirWa(s.clienteWhatsapp, msg);
+};
+
+window.excluirSolicitacao = async function(id){
+  if(!usuarioLogado) return;
+  try {
+    await deleteDoc(doc(db, 'users', usuarioLogado.uid, 'solicitacoesAgendamento', id));
+  } catch(e){ alert('Erro: ' + e.message); }
+};
 
 window.compartilharLinkWhatsapp = function(){
   const url = getLinkPublico(dados.config.slug);
