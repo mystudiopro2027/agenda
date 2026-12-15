@@ -250,6 +250,28 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
 .modal-actions{display:flex;gap:10px;margin-top:22px}
 .modal-actions .btn{flex:1}
 
+/* CUSTOM SELECT MODAL */
+.custom-select-wrap{position:relative;width:100%;flex:1;min-width:0}
+.custom-select-native{position:absolute!important;opacity:0!important;pointer-events:none!important;
+  width:1px!important;height:1px!important;margin:0!important;padding:0!important;overflow:hidden!important}
+.custom-select-trigger{width:100%;padding:14px 16px;border-radius:var(--radius-sm);
+  border:1px solid var(--border);font-size:.95rem;background:var(--surface);color:var(--text);
+  font-family:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;
+  cursor:pointer;text-align:left;transition:all .15s}
+.custom-select-trigger:hover,.custom-select-trigger:focus{border-color:var(--primary);outline:none;
+  box-shadow:0 0 0 4px rgba(183,110,121,.1)}
+.custom-select-trigger .cs-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.custom-select-trigger .cs-chevron{color:var(--text-soft);font-size:.82rem;flex-shrink:0}
+.workday-slot .custom-select-trigger{padding:8px 10px;font-size:.85rem;font-weight:600}
+#customSelectModal{z-index:350}
+.cs-options-list{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;padding-right:2px}
+.cs-option{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);font-family:inherit;font-size:.92rem;font-weight:500;
+  display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;text-align:left;transition:all .15s}
+.cs-option:hover{border-color:var(--primary);background:var(--surface-2)}
+.cs-option.selected{border-color:var(--primary);background:var(--primary-light);color:var(--primary-dark);font-weight:600}
+.cs-option .cs-check{color:var(--primary-dark);font-size:.9rem;flex-shrink:0}
+
 /* LOGO UPLOAD */
 .logo-upload{display:flex;align-items:center;gap:16px;padding:14px;background:var(--surface-2);
   border-radius:var(--radius-sm);border:1px dashed var(--border-strong)}
@@ -1188,6 +1210,20 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
   </div>
 </div>
 
+<!-- ===== MODAL SELECT CUSTOMIZADO ===== -->
+<div class="modal-overlay" id="customSelectModal" onclick="if(event.target===this) fecharCustomSelect()">
+  <div class="modal">
+    <h2><i class="fas fa-list-ul" style="color:var(--primary)"></i> <span id="customSelectTitle">Selecionar</span></h2>
+    <div class="form-group" id="customSelectSearchWrap" style="display:none;margin-bottom:12px">
+      <input type="text" id="customSelectSearch" placeholder="🔍 Buscar opção...">
+    </div>
+    <div class="cs-options-list" id="customSelectOptions"></div>
+    <div class="modal-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-outline" onclick="fecharCustomSelect()">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import {
@@ -1664,6 +1700,7 @@ function preencherConfig(){
     : '<i class="fas fa-spa"></i>';
   document.getElementById('btnRemoverLogo').style.display = dados.config.logoBase64 ? 'inline-flex' : 'none';
   preencherConfigPublica();
+  if(typeof sincronizarTodosCustomSelects === 'function') sincronizarTodosCustomSelects();
 }
 
 /* ---------- LOGO UPLOAD ---------- */
@@ -3688,6 +3725,140 @@ window.gerarPDFClientes = function(){
 /* ---------- INIT ---------- */
 document.getElementById('agendamentoData').min = hojeLocal();
 
+/* ---------- CUSTOM SELECT MODAL (SUBSTITUI SELECT NATIVO) ---------- */
+let activeCustomSelect = null;
+
+function getTituloParaSelect(sel){
+  if(sel.dataset && sel.dataset.title) return sel.dataset.title;
+  const fg = sel.closest('.form-group');
+  const lbl = fg ? fg.querySelector('label.field-label') : null;
+  if(lbl && lbl.innerText.trim()) return lbl.innerText.trim();
+  if(sel.id === 'filtroAgendaPeriodo') return 'Período da agenda';
+  if(sel.id === 'filtroAgendaStatus') return 'Status do agendamento';
+  if(sel.id === 'filtroLanTipo') return 'Tipo de lançamento';
+  if(sel.closest('.workday-slot')) return 'Selecionar horário';
+  return 'Selecionar opção';
+}
+
+function sincronizarCustomSelect(sel){
+  if(!sel || !sel.dataset.csInit) return;
+  const wrap = sel.parentElement;
+  const btn = wrap ? wrap.querySelector('.custom-select-trigger') : null;
+  if(!btn) return;
+  const txtEl = btn.querySelector('.cs-text');
+  const opt = sel.options[sel.selectedIndex];
+  txtEl.innerText = opt ? opt.text : 'Selecionar...';
+}
+
+function renderCustomSelectOptions(filtro = ''){
+  const listEl = document.getElementById('customSelectOptions');
+  if(!listEl || !activeCustomSelect) return;
+  const busca = filtro.trim().toLowerCase();
+  const opts = Array.from(activeCustomSelect.options);
+  const filtradas = busca ? opts.filter(o => o.text.toLowerCase().includes(busca)) : opts;
+
+  if(!filtradas.length){
+    listEl.innerHTML = '<div style="text-align:center;padding:20px;font-size:.85rem;color:var(--text-soft)">Nenhuma opção encontrada</div>';
+    return;
+  }
+
+  listEl.innerHTML = filtradas.map(o => {
+    const sel = o.value === activeCustomSelect.value;
+    const valEnc = encodeURIComponent(o.value);
+    return `<button type="button" class="cs-option ${sel ? 'selected' : ''}" onclick="selecionarOpcaoCustom('${valEnc}')">
+      <span>${esc(o.text)}</span>
+      ${sel ? '<i class="fas fa-check cs-check"></i>' : ''}
+    </button>`;
+  }).join('');
+}
+
+window.abrirCustomSelect = function(sel){
+  if(!sel || !sel.options.length) return;
+  activeCustomSelect = sel;
+  document.getElementById('customSelectTitle').innerText = getTituloParaSelect(sel);
+  const searchWrap = document.getElementById('customSelectSearchWrap');
+  const searchInput = document.getElementById('customSelectSearch');
+  if(sel.options.length > 6){
+    searchWrap.style.display = 'block';
+    searchInput.value = '';
+  } else {
+    searchWrap.style.display = 'none';
+    searchInput.value = '';
+  }
+  renderCustomSelectOptions('');
+  document.getElementById('customSelectModal').classList.add('show');
+  // Rola até a opção selecionada
+  setTimeout(()=>{
+    const selBtn = document.querySelector('#customSelectOptions .cs-option.selected');
+    if(selBtn) selBtn.scrollIntoView({ block: 'nearest' });
+  }, 50);
+};
+
+window.selecionarOpcaoCustom = function(valEnc){
+  if(!activeCustomSelect) return;
+  const val = decodeURIComponent(valEnc);
+  activeCustomSelect.value = val;
+  activeCustomSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  sincronizarCustomSelect(activeCustomSelect);
+  fecharCustomSelect();
+};
+
+window.fecharCustomSelect = function(){
+  document.getElementById('customSelectModal').classList.remove('show');
+  activeCustomSelect = null;
+};
+
+document.getElementById('customSelectSearch')?.addEventListener('input', e=>{
+  renderCustomSelectOptions(e.target.value);
+});
+
+function melhorarSelect(sel){
+  if(!sel || sel.dataset.csInit) return;
+  sel.dataset.csInit = '1';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'custom-select-wrap';
+  if(sel.style.flex) wrap.style.flex = sel.style.flex;
+
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+  sel.classList.add('custom-select-native');
+  sel.tabIndex = -1;
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'custom-select-trigger';
+  trigger.innerHTML = '<span class="cs-text"></span><i class="fas fa-chevron-down cs-chevron"></i>';
+  trigger.addEventListener('click', ()=>abrirCustomSelect(sel));
+  wrap.appendChild(trigger);
+
+  sel.addEventListener('change', ()=>sincronizarCustomSelect(sel));
+  sincronizarCustomSelect(sel);
+}
+
+function sincronizarTodosCustomSelects(){
+  document.querySelectorAll('select').forEach(sel => {
+    if(!sel.dataset.csInit) melhorarSelect(sel);
+    else sincronizarCustomSelect(sel);
+  });
+}
+
+sincronizarTodosCustomSelects();
+
+const selectObserver = new MutationObserver(() => {
+  sincronizarTodosCustomSelects();
+});
+selectObserver.observe(document.body, { childList: true, subtree: true });
+
+document.addEventListener('reset', e => {
+  if(e.target && e.target.tagName === 'FORM'){
+    setTimeout(sincronizarTodosCustomSelects, 0);
+  }
+});
+document.addEventListener('click', () => {
+  setTimeout(sincronizarTodosCustomSelects, 30);
+});
+
 /* ---------- PÁGINA PÚBLICA DE AGENDAMENTO (?studio=slug) ---------- */
 let pbIniciado = false;
 let pbState = {
@@ -4282,7 +4453,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=13', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=14', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
