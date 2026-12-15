@@ -502,6 +502,14 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
       <div id="listaAmanha"></div>
     </div>
 
+    <div class="card" id="cardManutencoes" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 style="margin:0"><i class="fas fa-bell" style="color:var(--primary)"></i> Manutenções para chamar</h3>
+        <span class="tag tag-rose" id="qtdManutencoesInicio">0</span>
+      </div>
+      <div id="listaManutencoesInicio"></div>
+    </div>
+
     <div class="chart-container">
       <h3><i class="fas fa-chart-pie" style="color:var(--primary)"></i> Serviços Mais Realizados</h3>
       <div class="chart-wrapper"><canvas id="pieChart"></canvas></div>
@@ -1094,6 +1102,19 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
         <label class="field-label">Duração (min)</label>
         <input type="number" id="servicoDuracao" min="0" step="15" value="120" placeholder="Ex: 120">
       </div>
+      <div class="form-group">
+        <label class="field-label">Manutenção em quantos dias</label>
+        <input type="number" id="servicoManutencaoDias" min="0" max="90" step="1" value="0" placeholder="0">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(15)">15 dias</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(21)">21 dias</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(30)">30 dias</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(0)">Sem manutenção</button>
+        </div>
+        <div style="font-size:.72rem;color:var(--text-soft);margin-top:4px">
+          Ex.: 15, 21 ou 30. Deixe 0 se este serviço não tem manutenção.
+        </div>
+      </div>
       <div class="switch-row">
         <div>
           <span class="sw-label">Mostrar no link de agendamento</span>
@@ -1261,7 +1282,7 @@ const dados = {
     templateLembrete:'Oi {nome}! Passando para confirmar seu horário amanhã às {hora} para {servico}. Posso confirmar? 💕',
     templateDia:'Oi {nome}, hoje é o dia do seu {servico} às {hora}! Te espero ✨',
     templatePos:'Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção em 21 dias 💖' },
-  servicos: [], clientes: [], agendamentos: [], transacoes: [], solicitacoes: []
+  servicos: [], clientes: [], agendamentos: [], transacoes: [], solicitacoes: [], manutencoes: []
 };
 
 const coresHex = ['#B76E79','#C9A87C','#6B2D3C','#9CAF88','#7B9EA8','#E8B4C0','#A67B8E','#D4A5A5'];
@@ -1566,7 +1587,7 @@ onAuthStateChanged(auth, user=>{
     if(unsubAssinatura){ unsubAssinatura(); unsubAssinatura = null; }
     unsubs.forEach(u=>u()); unsubs = [];
     appIniciado = false;
-    dados.servicos = []; dados.clientes = []; dados.agendamentos = []; dados.transacoes = [];
+    dados.servicos = []; dados.clientes = []; dados.agendamentos = []; dados.transacoes = []; dados.solicitacoes = []; dados.manutencoes = [];
 
     const paywall = document.getElementById('paywallScreen');
     if(paywall) paywall.style.display = 'none';
@@ -1601,7 +1622,12 @@ function iniciar(uid){
   }));
   unsubs.push(onSnapshot(query(collection(db,'agendamentos'), where('uid','==',uid)), snap=>{
     dados.agendamentos=[]; snap.forEach(d=>dados.agendamentos.push({id:d.id,...d.data()}));
-    atualizarDashboard(); renderAgenda(); if(document.getElementById('tab-clientes').classList.contains('active')) renderClientes();
+    atualizarDashboard(); renderAgenda(); renderManutencoesDashboard(); if(document.getElementById('tab-clientes').classList.contains('active')) renderClientes();
+  }));
+  unsubs.push(onSnapshot(query(collection(db,'manutencoes'), where('uid','==',uid)), snap=>{
+    dados.manutencoes=[]; snap.forEach(d=>dados.manutencoes.push({id:d.id,...d.data()}));
+    processarCicloManutencoes(uid);
+    renderManutencoesDashboard();
   }));
   unsubs.push(onSnapshot(query(collection(db,'transacoes'), where('uid','==',uid)), snap=>{
     dados.transacoes=[]; snap.forEach(d=>dados.transacoes.push({id:d.id,...d.data()}));
@@ -2427,6 +2453,258 @@ window.excluirSolicitacao = async function(id){
   } catch(e){ alert('Erro: ' + e.message); }
 };
 
+/* ---------- MANUTENÇÕES PARA CHAMAR ---------- */
+const manutencoesProcessando = new Set();
+
+function diasEntreIso(isoInicio, isoFim){
+  const [y1, m1, d1] = String(isoInicio).split('-').map(Number);
+  const [y2, m2, d2] = String(isoFim).split('-').map(Number);
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.round((t2 - t1) / (1000 * 60 * 60 * 24));
+}
+
+function temAgendamentoFuturoParaManutencao(m){
+  const hoje = hojeLocal();
+  return dados.agendamentos.some(ag => {
+    if(ag.status !== 'agendado') return false;
+    if(!ag.data || ag.data < hoje) return false;
+    if(m.clienteId && ag.cliente_id && ag.cliente_id !== m.clienteId) return false;
+    if(!m.clienteId && ag.cliente_nome !== m.clienteNome) return false;
+    const servs = getServicosDoAgendamento(ag);
+    return servs.some(sv => (m.servicoId && sv.id === m.servicoId) || sv.nome === m.servicoNome);
+  });
+}
+
+async function gerarManutencoesAoConcluir(agendamento, dataConclusao){
+  if(!usuarioLogado || !agendamento) return;
+  const servicos = getServicosDoAgendamento(agendamento);
+  const agoraIso = new Date().toISOString();
+
+  for(const s of servicos){
+    const localSv = dados.servicos.find(x => (s.id && x.id === s.id) || x.nome === s.nome);
+    const dias = parseInt(localSv?.manutencaoDias ?? s.manutencaoDias ?? 0, 10) || 0;
+    if(dias <= 0) continue;
+
+    const servicoId = s.id || localSv?.id || '';
+    const servicoNome = s.nome || localSv?.nome || 'Serviço';
+    const dataVencimento = adicionarDiasIso(dataConclusao, dias);
+
+    // Encerra ciclo anterior pendente/chamada da mesma cliente + mesmo serviço
+    const antigos = dados.manutencoes.filter(m =>
+      (m.status === 'pendente' || m.status === 'chamada') &&
+      ((agendamento.cliente_id && m.clienteId === agendamento.cliente_id) || m.clienteNome === agendamento.cliente_nome) &&
+      ((servicoId && m.servicoId === servicoId) || m.servicoNome === servicoNome)
+    );
+    for(const ant of antigos){
+      try {
+        await updateDoc(doc(db, 'manutencoes', ant.id), {
+          status: 'concluida',
+          atualizadoEm: agoraIso
+        });
+      } catch(e){ console.warn('[Manutencao] Aviso ao encerrar ciclo antigo:', e); }
+    }
+
+    // Cria novo registro pendente
+    const clienteObj = dados.clientes.find(c => c.id === agendamento.cliente_id);
+    const novo = {
+      uid: usuarioLogado.uid,
+      clienteId: agendamento.cliente_id || '',
+      clienteNome: agendamento.cliente_nome || clienteObj?.nome || 'Cliente',
+      clienteWhatsapp: agendamento.cliente_telefone || clienteObj?.telefone || '',
+      servicoId,
+      servicoNome,
+      dataAtendimento: dataConclusao,
+      dataVencimento,
+      manutencaoDias: dias,
+      status: 'pendente',
+      chamarDeNovo: false,
+      criadoEm: agoraIso,
+      atualizadoEm: agoraIso
+    };
+    try {
+      await addDoc(collection(db, 'manutencoes'), novo);
+    } catch(e){ console.warn('[Manutencao] Erro ao gerar aviso:', e); }
+  }
+}
+
+async function processarCicloManutencoes(uid){
+  const hoje = hojeLocal();
+  const agoraMs = Date.now();
+  const agoraIso = new Date().toISOString();
+
+  for(const m of dados.manutencoes){
+    if(manutencoesProcessando.has(m.id)) continue;
+
+    // 1) Expira automaticamente após 60 dias de vencido
+    if(m.status === 'pendente' || m.status === 'chamada'){
+      const diff = diasEntreIso(hoje, m.dataVencimento);
+      if(diff < -60){
+        manutencoesProcessando.add(m.id);
+        m.status = 'expirada';
+        updateDoc(doc(db, 'manutencoes', m.id), {
+          status: 'expirada',
+          atualizadoEm: agoraIso
+        }).catch(()=>{}).finally(()=>manutencoesProcessando.delete(m.id));
+        continue;
+      }
+    }
+
+    // 2) Se status === 'chamada' e passou 7 dias sem agendamento futuro, volta para pendente ("chamar de novo")
+    if(m.status === 'chamada' && m.chamadaEm){
+      const chamadaMs = new Date(m.chamadaEm).getTime();
+      if(!isNaN(chamadaMs) && (agoraMs - chamadaMs) >= (7 * 24 * 60 * 60 * 1000)){
+        if(!temAgendamentoFuturoParaManutencao(m)){
+          manutencoesProcessando.add(m.id);
+          m.status = 'pendente';
+          m.chamarDeNovo = true;
+          updateDoc(doc(db, 'manutencoes', m.id), {
+            status: 'pendente',
+            chamarDeNovo: true,
+            atualizadoEm: agoraIso
+          }).catch(()=>{}).finally(()=>manutencoesProcessando.delete(m.id));
+        }
+      }
+    }
+  }
+}
+
+function textoPrazoManutencao(diffDias){
+  if(diffDias === 0) return { texto: 'vence hoje', cls: 'tag-amber' };
+  if(diffDias > 0) return { texto: diffDias === 1 ? 'vence em 1 dia' : `vence em ${diffDias} dias`, cls: 'tag-blue' };
+  const atraso = Math.abs(diffDias);
+  return { texto: atraso === 1 ? 'venceu há 1 dia' : `venceu há ${atraso} dias`, cls: 'tag-red' };
+}
+
+let gruposManutencaoCache = {};
+
+function renderManutencoesDashboard(){
+  const card = document.getElementById('cardManutencoes');
+  const listaEl = document.getElementById('listaManutencoesInicio');
+  const qtdEl = document.getElementById('qtdManutencoesInicio');
+  if(!card || !listaEl) return;
+
+  const hoje = hojeLocal();
+  const elegiveis = [];
+
+  for(const m of dados.manutencoes){
+    if(m.status !== 'pendente') continue;
+    if(temAgendamentoFuturoParaManutencao(m)) continue;
+    const diff = diasEntreIso(hoje, m.dataVencimento);
+    if(diff > 3 || diff < -60) continue;
+    elegiveis.push({ ...m, diffDias: diff });
+  }
+
+  if(!elegiveis.length){
+    card.style.display = 'none';
+    gruposManutencaoCache = {};
+    return;
+  }
+
+  // Agrupa por cliente
+  const mapa = {};
+  elegiveis.forEach(item => {
+    const key = item.clienteId || item.clienteNome || item.id;
+    if(!mapa[key]){
+      mapa[key] = {
+        key,
+        clienteId: item.clienteId,
+        clienteNome: item.clienteNome,
+        clienteWhatsapp: item.clienteWhatsapp,
+        itens: [],
+        menorDiff: item.diffDias,
+        chamarDeNovo: false
+      };
+    }
+    mapa[key].itens.push(item);
+    if(item.diffDias < mapa[key].menorDiff) mapa[key].menorDiff = item.diffDias;
+    if(item.chamarDeNovo) mapa[key].chamarDeNovo = true;
+  });
+
+  const grupos = Object.values(mapa).sort((a,b) => a.menorDiff - b.menorDiff);
+  gruposManutencaoCache = {};
+  grupos.forEach(g => { gruposManutencaoCache[g.key] = g; });
+
+  card.style.display = 'block';
+  if(qtdEl) qtdEl.innerText = `${grupos.length} ${grupos.length === 1 ? 'cliente' : 'clientes'}`;
+
+  listaEl.innerHTML = grupos.map(g => {
+    const servicosNomes = [...new Set(g.itens.map(i => i.servicoNome))].join(' + ');
+    const prazo = textoPrazoManutencao(g.menorDiff);
+    const keyEsc = esc(g.key);
+    return `<div class="agenda-item" style="padding:12px 14px;margin-bottom:8px">
+      <div class="agenda-header" style="margin-bottom:6px">
+        <div class="agenda-cliente" style="font-size:.94rem">${esc(g.clienteNome)}</div>
+        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+          ${g.chamarDeNovo ? '<span class="tag tag-violet">Chamar de novo</span>' : ''}
+          <span class="tag ${prazo.cls}">${prazo.texto}</span>
+        </div>
+      </div>
+      <div class="agenda-body" style="margin-bottom:8px">
+        <div class="agenda-servico">${esc(servicosNomes)}</div>
+      </div>
+      <div class="agenda-actions">
+        <button type="button" class="btn btn-xs btn-outline" onclick="whatsappManutencaoGrupo('${keyEsc}')">
+          <i class="fab fa-whatsapp" style="color:#25D366"></i> WhatsApp
+        </button>
+        <button type="button" class="btn btn-xs btn-outline" onclick="marcarManutencaoChamadaGrupo('${keyEsc}')">
+          <i class="fas fa-check"></i> Já chamei
+        </button>
+        <button type="button" class="btn btn-xs btn-ghost" style="color:var(--text-soft)" onclick="dispensarManutencaoGrupo('${keyEsc}')">
+          Dispensar
+        </button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+window.whatsappManutencaoGrupo = function(key){
+  const g = gruposManutencaoCache[key];
+  if(!g) return;
+  const cli = g.clienteId ? dados.clientes.find(c => c.id === g.clienteId) : null;
+  const tel = cli?.telefone || g.clienteWhatsapp || '';
+  const servs = [...new Set(g.itens.map(i => i.servicoNome))].join(' + ');
+  const venc = g.itens.sort((a,b) => a.diffDias - b.diffDias)[0]?.dataVencimento;
+  const tpl = dados.config.templatePos || 'Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção 💖';
+  const msg = aplicarTemplate(tpl, {
+    nome: g.clienteNome,
+    servico: servs,
+    data: venc ? fmtData(venc) : '',
+    hora: ''
+  });
+  abrirWa(tel, msg);
+};
+
+window.marcarManutencaoChamadaGrupo = async function(key){
+  const g = gruposManutencaoCache[key];
+  if(!g || !usuarioLogado) return;
+  const agoraIso = new Date().toISOString();
+  try {
+    await Promise.all(g.itens.map(item =>
+      updateDoc(doc(db, 'manutencoes', item.id), {
+        status: 'chamada',
+        chamadaEm: agoraIso,
+        chamarDeNovo: false,
+        atualizadoEm: agoraIso
+      })
+    ));
+  } catch(e){ alert('Erro ao atualizar manutenção: ' + e.message); }
+};
+
+window.dispensarManutencaoGrupo = async function(key){
+  const g = gruposManutencaoCache[key];
+  if(!g || !usuarioLogado) return;
+  const agoraIso = new Date().toISOString();
+  try {
+    await Promise.all(g.itens.map(item =>
+      updateDoc(doc(db, 'manutencoes', item.id), {
+        status: 'dispensada',
+        atualizadoEm: agoraIso
+      })
+    ));
+  } catch(e){ alert('Erro ao dispensar manutenção: ' + e.message); }
+};
+
 window.compartilharLinkWhatsapp = function(){
   const url = getLinkPublico(dados.config.slug);
   if(!url) return;
@@ -2823,6 +3101,7 @@ document.getElementById('btnConfirmarConcluir').addEventListener('click', async 
     };
     const ref = await addDoc(collection(db,'transacoes'), nova);
     await updateDoc(doc(db,'agendamentos',a.id), {status:'concluido', transacao_id: ref.id});
+    await gerarManutencoesAoConcluir(a, hojeLocal());
     fecharModais();
   } catch(err){ alert('Erro: '+err.message); }
   finally { btn.innerText='Confirmar'; btn.disabled=false; agendamentoParaConcluir=null; }
@@ -2930,6 +3209,10 @@ document.getElementById('formGasto').addEventListener('submit', async e=>{
 });
 
 /* ---------- MODAL SERVIÇO ---------- */
+window.setManutencaoDias = function(dias){
+  const el = document.getElementById('servicoManutencaoDias');
+  if(el) el.value = dias;
+};
 window.abrirModalServico = function(){
   history.pushState({modal:true},'','#modal');
   document.getElementById('servicoModal').classList.add('show');
@@ -2937,6 +3220,7 @@ window.abrirModalServico = function(){
   document.getElementById('servicoId').value='';
   document.getElementById('servicoModalTitle').innerText='Novo Serviço';
   document.getElementById('servicoDuracao').value = 120;
+  document.getElementById('servicoManutencaoDias').value = 0;
   document.getElementById('servicoVisivelPublico').checked = true;
   document.getElementById('servicoDescricaoPublica').value = '';
   document.getElementById('servicoOrdem').value = '';
@@ -2952,6 +3236,7 @@ window.editarServico = function(id){
   document.getElementById('servicoCusto').value = s.custo;
   document.getElementById('servicoValor').value = s.valor;
   document.getElementById('servicoDuracao').value = s.duracao||120;
+  document.getElementById('servicoManutencaoDias').value = s.manutencaoDias !== undefined ? s.manutencaoDias : 0;
   document.getElementById('servicoVisivelPublico').checked = s.visivelNoAgendamento !== false;
   document.getElementById('servicoDescricaoPublica').value = s.descricaoPublica || '';
   document.getElementById('servicoOrdem').value = (s.ordem !== undefined && s.ordem !== 9999) ? s.ordem : '';
@@ -2982,6 +3267,7 @@ document.getElementById('formServico').addEventListener('submit', async e=>{
     custo: parseFloat(document.getElementById('servicoCusto').value)||0,
     valor: parseFloat(document.getElementById('servicoValor').value)||0,
     duracao: parseInt(document.getElementById('servicoDuracao').value)||0,
+    manutencaoDias: Math.min(90, Math.max(0, parseInt(document.getElementById('servicoManutencaoDias').value, 10) || 0)),
     visivelNoAgendamento: document.getElementById('servicoVisivelPublico').checked,
     descricaoPublica: document.getElementById('servicoDescricaoPublica').value.trim().slice(0, 120),
     ordem: ordemVal !== '' ? parseInt(ordemVal, 10) : 9999,
@@ -3095,6 +3381,9 @@ window.verFicha = function(id){
   const ags = dados.agendamentos.filter(a=>a.cliente_id===id).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));
   const trs = dados.transacoes.filter(t=>t.tipo==='atendimento' && t.cliente_id===id).sort((a,b)=>new Date(b.data)-new Date(a.data));
   const totalGasto = trs.reduce((a,t)=>a+(t.valor_cobrado||0),0);
+  const manuts = dados.manutencoes
+    .filter(m => m.clienteId === id && (m.status === 'pendente' || m.status === 'chamada'))
+    .sort((a,b) => String(a.dataVencimento).localeCompare(String(b.dataVencimento)));
 
   document.getElementById('fichaNome').innerText = c.nome;
   document.getElementById('fichaConteudo').innerHTML = `
@@ -3102,6 +3391,15 @@ window.verFicha = function(id){
       <i class="fas fa-phone"></i>
       <div>${esc(c.telefone||'Sem telefone')}${c.aniversario ? '<br>🎂 '+fmtData(c.aniversario) : ''}</div>
     </div>
+    ${manuts.length ? `
+      <div class="info-banner warn-banner" style="margin-bottom:12px">
+        <i class="fas fa-bell"></i>
+        <div>
+          <b>Próxima manutenção prevista:</b><br>
+          ${manuts.map(m => `${esc(m.servicoNome)} — <b>${fmtData(m.dataVencimento)}</b>`).join('<br>')}
+        </div>
+      </div>
+    ` : ''}
     <div class="summary-grid">
       <div class="kpi success">
         <div class="kpi-label">Total gasto</div>
@@ -3984,7 +4282,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=12', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=13', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
