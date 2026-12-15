@@ -3747,7 +3747,8 @@ function sincronizarCustomSelect(sel){
   if(!btn) return;
   const txtEl = btn.querySelector('.cs-text');
   const opt = sel.options[sel.selectedIndex];
-  txtEl.innerText = opt ? opt.text : 'Selecionar...';
+  const novoTexto = opt ? opt.text : 'Selecionar...';
+  if(txtEl.innerText !== novoTexto) txtEl.innerText = novoTexto;
 }
 
 function renderCustomSelectOptions(filtro = ''){
@@ -3836,19 +3837,33 @@ function melhorarSelect(sel){
   sincronizarCustomSelect(sel);
 }
 
+let selectObserver = null;
+
 function sincronizarTodosCustomSelects(){
-  document.querySelectorAll('select').forEach(sel => {
-    if(!sel.dataset.csInit) melhorarSelect(sel);
-    else sincronizarCustomSelect(sel);
-  });
+  if(selectObserver) selectObserver.disconnect();
+  try {
+    document.querySelectorAll('select').forEach(sel => {
+      if(!sel.dataset.csInit) melhorarSelect(sel);
+      else sincronizarCustomSelect(sel);
+    });
+  } finally {
+    if(selectObserver){
+      selectObserver.observe(document.body, { childList: true, subtree: true });
+    }
+  }
 }
 
-sincronizarTodosCustomSelects();
-
-const selectObserver = new MutationObserver(() => {
-  sincronizarTodosCustomSelects();
+selectObserver = new MutationObserver((mutations) => {
+  const relevante = mutations.some(m =>
+    m.target && (
+      m.target.tagName === 'SELECT' ||
+      Array.from(m.addedNodes).some(n => n.nodeType === 1 && (n.tagName === 'SELECT' || n.querySelector?.('select')))
+    )
+  );
+  if(relevante) sincronizarTodosCustomSelects();
 });
-selectObserver.observe(document.body, { childList: true, subtree: true });
+
+sincronizarTodosCustomSelects();
 
 document.addEventListener('reset', e => {
   if(e.target && e.target.tagName === 'FORM'){
@@ -4453,7 +4468,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=14', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=15', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
