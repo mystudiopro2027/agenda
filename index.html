@@ -762,6 +762,37 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
         </label>
       </div>
 
+      <div class="switch-row">
+        <div>
+          <span class="sw-label">Exigir sinal via Pix para reservar</span>
+          <span class="sw-sub">Quem não paga o sinal não segura o horário</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="pubExigirSinalPix" onchange="toggleBoxPixConfig()">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div id="pubPixConfigBox" style="display:none;background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px">
+        <div class="form-group">
+          <label class="field-label">Sua Chave Pix</label>
+          <input type="text" id="pubChavePix" maxlength="120" placeholder="CPF, CNPJ, e-mail, celular ou chave aleatória">
+        </div>
+        <div class="filter-grid-2">
+          <div class="form-group" style="margin-bottom:0">
+            <label class="field-label">Percentual do sinal (%)</label>
+            <input type="number" id="pubPercentualSinal" min="1" max="100" value="50">
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="field-label">Titular do Pix (opcional)</label>
+            <input type="text" id="pubTitularPix" maxlength="80" placeholder="Ex: Maria Silva">
+          </div>
+        </div>
+        <div style="font-size:.73rem;color:var(--text-soft);margin-top:8px;line-height:1.4">
+          A cliente verá o valor do sinal já calculado, sua chave Pix para copiar e enviará o comprovante no seu WhatsApp. Enquanto você não confirmar, o horário continua livre na agenda.
+        </div>
+      </div>
+
       <div class="filter-grid-2">
         <div class="form-group">
           <label class="field-label">Antecedência mín. (horas)</label>
@@ -1733,6 +1764,11 @@ function preencherConfigPublica(){
   document.getElementById('pubDescricaoCurta').value = cfg.descricaoCurta || '';
   document.getElementById('pubMostrarDona').checked = cfg.mostrarNomeDona !== false;
   document.getElementById('pubConfirmacaoAuto').checked = !!cfg.confirmacaoAutomatica;
+  document.getElementById('pubExigirSinalPix').checked = !!cfg.exigirSinalPix;
+  document.getElementById('pubChavePix').value = cfg.chavePix || '';
+  document.getElementById('pubPercentualSinal').value = cfg.percentualSinal !== undefined ? cfg.percentualSinal : 50;
+  document.getElementById('pubTitularPix').value = cfg.titularPix || '';
+  toggleBoxPixConfig();
   document.getElementById('pubAntecedenciaMin').value = cfg.antecedenciaMinimaHoras !== undefined ? cfg.antecedenciaMinimaHoras : 2;
   document.getElementById('pubAntecedenciaMax').value = cfg.antecedenciaMaximaDias !== undefined ? cfg.antecedenciaMaximaDias : 30;
   document.getElementById('pubIntervaloMin').value = String(cfg.intervaloEntreAtendimentosMin || 0);
@@ -1880,11 +1916,21 @@ window.removerDiaBloqueado = function(dt){
   renderDiasBloqueados();
 };
 
+window.toggleBoxPixConfig = function(){
+  const ativo = !!document.getElementById('pubExigirSinalPix')?.checked;
+  const box = document.getElementById('pubPixConfigBox');
+  if(box) box.style.display = ativo ? 'block' : 'none';
+};
+
 function montarPayloadPerfilPublico(){
   const cfg = dados.config || {};
   const mostrarDona = document.getElementById('pubMostrarDona') ? document.getElementById('pubMostrarDona').checked : (cfg.mostrarNomeDona !== false);
   const whatsRaw = document.getElementById('pubWhatsapp') ? document.getElementById('pubWhatsapp').value : (cfg.whatsappStudio || '');
   const whatsDig = telefoneWa(whatsRaw);
+  const exigirSinalPix = document.getElementById('pubExigirSinalPix') ? document.getElementById('pubExigirSinalPix').checked : !!cfg.exigirSinalPix;
+  const chavePix = (document.getElementById('pubChavePix')?.value ?? cfg.chavePix ?? '').trim().slice(0, 120);
+  const titularPix = (document.getElementById('pubTitularPix')?.value ?? cfg.titularPix ?? '').trim().slice(0, 80);
+  const percentualSinal = Math.min(100, Math.max(1, parseInt(document.getElementById('pubPercentualSinal')?.value ?? cfg.percentualSinal ?? 50, 10) || 50));
   return {
     slug: cfg.slug || '',
     nomeStudio: cfg.nomeEmpresa || 'My Studio Pro',
@@ -1893,7 +1939,11 @@ function montarPayloadPerfilPublico(){
     whatsappStudio: whatsDig,
     descricaoCurta: (document.getElementById('pubDescricaoCurta')?.value ?? cfg.descricaoCurta ?? '').trim().slice(0, 160),
     agendamentoAtivo: document.getElementById('pubAgendamentoAtivo') ? document.getElementById('pubAgendamentoAtivo').checked : !!cfg.agendamentoAtivo,
-    confirmacaoAutomatica: document.getElementById('pubConfirmacaoAuto') ? document.getElementById('pubConfirmacaoAuto').checked : !!cfg.confirmacaoAutomatica,
+    confirmacaoAutomatica: exigirSinalPix ? false : (document.getElementById('pubConfirmacaoAuto') ? document.getElementById('pubConfirmacaoAuto').checked : !!cfg.confirmacaoAutomatica),
+    exigirSinalPix: exigirSinalPix && !!chavePix,
+    chavePix: exigirSinalPix ? chavePix : '',
+    titularPix: exigirSinalPix ? titularPix : '',
+    percentualSinal,
     antecedenciaMinimaHoras: Math.max(0, parseInt(document.getElementById('pubAntecedenciaMin')?.value ?? cfg.antecedenciaMinimaHoras ?? 2, 10) || 0),
     antecedenciaMaximaDias: Math.max(1, parseInt(document.getElementById('pubAntecedenciaMax')?.value ?? cfg.antecedenciaMaximaDias ?? 30, 10) || 30),
     intervaloEntreAtendimentosMin: parseInt(document.getElementById('pubIntervaloMin')?.value ?? cfg.intervaloEntreAtendimentosMin ?? 0, 10) || 0,
@@ -1996,7 +2046,14 @@ window.salvarConfigPublica = async function(){
     const descricaoCurta = document.getElementById('pubDescricaoCurta').value.trim().slice(0, 160);
     const mostrarNomeDona = document.getElementById('pubMostrarDona').checked;
     const agendamentoAtivo = document.getElementById('pubAgendamentoAtivo').checked;
-    const confirmacaoAutomatica = document.getElementById('pubConfirmacaoAuto').checked;
+    const exigirSinalPix = document.getElementById('pubExigirSinalPix').checked;
+    const chavePix = document.getElementById('pubChavePix').value.trim().slice(0, 120);
+    const titularPix = document.getElementById('pubTitularPix').value.trim().slice(0, 80);
+    const percentualSinal = Math.min(100, Math.max(1, parseInt(document.getElementById('pubPercentualSinal').value, 10) || 50));
+    if(exigirSinalPix && !chavePix){
+      throw new Error('Informe sua Chave Pix para exigir o sinal no agendamento.');
+    }
+    const confirmacaoAutomatica = exigirSinalPix ? false : document.getElementById('pubConfirmacaoAuto').checked;
     const antecedenciaMinimaHoras = Math.max(0, parseInt(document.getElementById('pubAntecedenciaMin').value, 10) || 0);
     const antecedenciaMaximaDias = Math.max(1, parseInt(document.getElementById('pubAntecedenciaMax').value, 10) || 30);
     const intervaloEntreAtendimentosMin = parseInt(document.getElementById('pubIntervaloMin').value, 10) || 0;
@@ -2016,6 +2073,10 @@ window.salvarConfigPublica = async function(){
       mostrarNomeDona,
       agendamentoAtivo,
       confirmacaoAutomatica,
+      exigirSinalPix,
+      chavePix,
+      titularPix,
+      percentualSinal,
       antecedenciaMinimaHoras,
       antecedenciaMaximaDias,
       intervaloEntreAtendimentosMin,
@@ -2177,7 +2238,7 @@ async function converterSolicitacaoEmAgendamento(s){
     custo: totalCusto,
     data: s.data,
     hora: s.horaInicio,
-    obs: s.observacao || '',
+    obs: [s.observacao || '', s.exigiuSinal ? `Sinal Pix (${s.sinalPercentual||50}%): ${fmt(s.valorSinal||0)}` : ''].filter(Boolean).join(' · '),
     origem: 'link_publico',
     solicitacao_id: s.id,
     status: 'agendado',
@@ -2286,6 +2347,7 @@ function renderSolicitacoes(){
         <div class="agenda-cliente">${esc(s.clienteNome)} <span style="font-size:.76rem;color:var(--text-soft);font-weight:400">(${esc(telFmt)})</span></div>
         <div class="agenda-servico">${esc(servsNome)} · ${s.duracaoTotalMin||0}min</div>
         <div class="agenda-valor">${fmt(s.valorTotal||0)}</div>
+        ${s.exigiuSinal ? `<div style="margin-top:4px"><span class="tag tag-amber"><i class="fas fa-qrcode"></i> Sinal ${s.sinalPercentual||50}%: ${fmt(s.valorSinal||0)}</span></div>` : ''}
         ${s.observacao ? `<div style="font-size:.76rem;color:var(--text-soft);margin-top:2px"><i class="fas fa-comment-alt"></i> ${esc(s.observacao)}</div>` : ''}
       </div>
       <div class="agenda-actions">
@@ -3383,7 +3445,7 @@ async function iniciarPaginaPublica(slug){
     const slugSnap = await getDoc(doc(db, 'slugs', slug));
     if(!slugSnap.exists()){
       document.getElementById('pbStudioNome').innerText = 'Estúdio não encontrado';
-      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+  cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
         <i class="fas fa-spa" style="font-size:2rem;color:var(--primary);opacity:.5;margin-bottom:10px"></i>
         <h3 style="margin-bottom:6px">Link inválido ou indisponível</h3>
         <p style="font-size:.86rem;color:var(--text-soft)">Verifique o endereço com a profissional e tente novamente.</p>
@@ -3395,7 +3457,7 @@ async function iniciarPaginaPublica(slug){
     const perfSnap = await getDoc(doc(db, 'publicProfiles', uid));
     if(!perfSnap.exists()){
       document.getElementById('pbStudioNome').innerText = 'Estúdio indisponível';
-      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+  cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
         <p style="font-size:.86rem;color:var(--text-soft)">Este estúdio ainda não concluiu a configuração do agendamento online.</p>
       </div>`;
       return;
@@ -3425,7 +3487,7 @@ async function iniciarPaginaPublica(slug){
       const waBtn = perfil.whatsappStudio
         ? `<a href="https://wa.me/${perfil.whatsappStudio}?text=${encodeURIComponent('Olá! Gostaria de agendar um horário.')}" target="_blank" class="btn btn-primary btn-block" style="text-decoration:none;margin-top:14px"><i class="fab fa-whatsapp"></i> Falar no WhatsApp do estúdio</a>`
         : '';
-      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+  cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
         <i class="fas fa-pause-circle" style="font-size:2rem;color:var(--gold);margin-bottom:10px"></i>
         <h3 style="margin-bottom:6px">Agendamento online pausado</h3>
         <p style="font-size:.86rem;color:var(--text-2);line-height:1.5">
@@ -3446,7 +3508,7 @@ async function iniciarPaginaPublica(slug){
     pbState.servicos = listaServ;
 
     if(!listaServ.length){
-      cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
+  cont.innerHTML = `<div class="pb-card" style="text-align:center;padding:28px 18px">
         <p style="font-size:.86rem;color:var(--text-soft)">Nenhum serviço disponível para agendamento online no momento.</p>
       </div>`;
       return;
@@ -3516,6 +3578,11 @@ function renderPbEtapas(){
       `).join('')}</div>`
     : '<p style="font-size:.84rem;color:var(--text-soft)">Nenhum dia disponível no período configurado.</p>';
 
+  const exigeSinal = !!(pbState.perfil && pbState.perfil.exigirSinalPix && pbState.perfil.chavePix);
+  const percSinal = exigeSinal ? (parseInt(pbState.perfil.percentualSinal, 10) || 50) : 0;
+  const valorSinal = exigeSinal ? Math.round(valorTotal * (percSinal / 100) * 100) / 100 : 0;
+  const valorRestante = Math.max(0, valorTotal - valorSinal);
+
   cont.innerHTML = `
     <div class="pb-card">
       <div class="pb-step-title"><span class="tag tag-rose">1</span> Escolha o(s) serviço(s)</div>
@@ -3526,7 +3593,20 @@ function renderPbEtapas(){
           <div class="pv-row"><span>Serviços selecionados</span><b>${pbState.selecionados.length}</b></div>
           <div class="pv-row"><span>Duração total</span><b>${formatarDuracao(duracaoTotalMin)}</b></div>
           <div class="pv-row"><span>Valor total</span><b style="color:var(--primary-dark)">${fmt(valorTotal)}</b></div>
+          ${exigeSinal ? `
+            <div class="pv-row"><span>Sinal para reserva (${percSinal}% via Pix)</span><b style="color:var(--accent)">${fmt(valorSinal)}</b></div>
+            <div class="pv-row"><span>Restante no dia</span><b>${fmt(valorRestante)}</b></div>
+          ` : ''}
         </div>
+
+        ${exigeSinal ? `
+          <div class="info-banner warn-banner" style="margin-bottom:14px">
+            <i class="fas fa-qrcode"></i>
+            <div style="font-size:.8rem">
+              <b>Reserva mediante sinal:</b> após enviar o pedido, você verá a <b>chave Pix</b> para copiar e enviar o comprovante no WhatsApp. O horário só é garantido após o envio do comprovante.
+            </div>
+          </div>
+        ` : ''}
       ` : ''}
     </div>
 
@@ -3558,7 +3638,20 @@ function renderPbEtapas(){
           <div class="pv-row"><span>Data e hora</span><b>${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}</b></div>
           <div class="pv-row"><span>Duração total</span><b>${formatarDuracao(duracaoTotalMin)}</b></div>
           <div class="pv-row"><span>Valor total</span><b style="color:var(--primary-dark)">${fmt(valorTotal)}</b></div>
+          ${exigeSinal ? `
+            <div class="pv-row"><span>Sinal para reserva (${percSinal}% via Pix)</span><b style="color:var(--accent)">${fmt(valorSinal)}</b></div>
+            <div class="pv-row"><span>Restante no dia</span><b>${fmt(valorRestante)}</b></div>
+          ` : ''}
         </div>
+
+        ${exigeSinal ? `
+          <div class="info-banner warn-banner" style="margin-bottom:14px">
+            <i class="fas fa-qrcode"></i>
+            <div style="font-size:.8rem">
+              <b>Reserva mediante sinal:</b> após enviar o pedido, você verá a <b>chave Pix</b> para copiar e enviar o comprovante no WhatsApp. O horário só é garantido após o envio do comprovante.
+            </div>
+          </div>
+        ` : ''}
 
         <form id="pbFormEnviar" onsubmit="pbEnviarSolicitacao(event)">
           <input type="text" id="pbHpWebsite" class="hp-field" tabindex="-1" autocomplete="off">
@@ -3740,16 +3833,25 @@ window.pbEnviarSolicitacao = async function(e){
     const horaFim = minutosParaHora(fimMin);
     const expiraEm = Timestamp.fromDate(new Date(agoraMs + 24 * 60 * 60 * 1000));
 
-    // 1. Segura o horário em reservasPendentes (sem dados pessoais)
-    const refRes = await comTimeout(addDoc(collection(db, 'publicProfiles', pbState.uid, 'reservasPendentes'), {
-      data: pbState.dataSelecionada,
-      inicioMin,
-      fimMin,
-      expiraEm
-    }));
+    const exigiuSinal = !!(pbState.perfil && pbState.perfil.exigirSinalPix && pbState.perfil.chavePix);
+    const sinalPercentual = exigiuSinal ? (parseInt(pbState.perfil.percentualSinal, 10) || 50) : 0;
+    const valorSinal = exigiuSinal ? Math.round(valorTotal * (sinalPercentual / 100) * 100) / 100 : 0;
+
+    // 1. Se NÃO exige sinal, segura o horário temporariamente em reservasPendentes.
+    //    Se EXIGE sinal: quem não paga o sinal não segura o horário (só trava quando a profissional confirmar o comprovante).
+    let reservaId = '';
+    if(!exigiuSinal){
+      const refRes = await comTimeout(addDoc(collection(db, 'publicProfiles', pbState.uid, 'reservasPendentes'), {
+        data: pbState.dataSelecionada,
+        inicioMin,
+        fimMin,
+        expiraEm
+      }));
+      reservaId = refRes.id;
+    }
 
     // 2. Grava a solicitação na conta da dona
-    const statusInicial = pbState.perfil.confirmacaoAutomatica ? 'agendado' : 'pendente';
+    const statusInicial = (!exigiuSinal && pbState.perfil.confirmacaoAutomatica) ? 'agendado' : 'pendente';
     await comTimeout(addDoc(collection(db, 'users', pbState.uid, 'solicitacoesAgendamento'), {
       origem: 'link_publico',
       status: statusInicial,
@@ -3769,7 +3871,10 @@ window.pbEnviarSolicitacao = async function(e){
       observacao: obs,
       criadoEm: serverTimestamp(),
       expiraEm,
-      reservaId: refRes.id
+      reservaId,
+      exigiuSinal,
+      sinalPercentual,
+      valorSinal
     }));
 
     historico.push(agoraMs);
@@ -3777,17 +3882,47 @@ window.pbEnviarSolicitacao = async function(e){
 
     const servNomes = pbState.selecionados.map(s => s.nome).join(' + ');
     const waStudio = pbState.perfil.whatsappStudio;
-    const msgWa = encodeURIComponent(`Olá! Acabei de enviar um pedido de agendamento pelo link:\n• Serviço: ${servNomes}\n• Data: ${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}\n• Nome: ${nome}`);
+    const msgWa = exigiuSinal
+      ? encodeURIComponent(`Olá! Fiz um pedido de agendamento e estou enviando o comprovante do sinal via Pix:\n• Serviço: ${servNomes}\n• Data: ${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}\n• Sinal (${sinalPercentual}%): ${fmt(valorSinal)}\n• Nome: ${nome}`)
+      : encodeURIComponent(`Olá! Acabei de enviar um pedido de agendamento pelo link:\n• Serviço: ${servNomes}\n• Data: ${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}\n• Nome: ${nome}`);
+
+    const pixCardHtml = exigiuSinal ? `
+      <div style="background:var(--primary-light);border:1px solid var(--border-strong);border-radius:14px;padding:16px;margin-bottom:16px;text-align:left">
+        <div style="font-size:.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">
+          <i class="fas fa-qrcode"></i> Pagamento do Sinal (${sinalPercentual}%)
+        </div>
+        <div style="font-size:1.35rem;font-weight:700;color:var(--accent);margin-bottom:10px">
+          ${fmt(valorSinal)}
+        </div>
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:10px">
+          <div style="font-size:.7rem;color:var(--text-soft);font-weight:600;margin-bottom:2px">CHAVE PIX</div>
+          <div id="pbChavePixTexto" style="font-size:.88rem;font-weight:700;color:var(--text);word-break:break-all;margin-bottom:8px">${esc(pbState.perfil.chavePix)}</div>
+          ${pbState.perfil.titularPix ? `<div style="font-size:.75rem;color:var(--text-2);margin-bottom:8px">Titular: <b>${esc(pbState.perfil.titularPix)}</b></div>` : ''}
+          <button type="button" class="btn btn-primary btn-sm btn-block" id="pbBtnCopiarPix" onclick="pbCopiarChavePix()">
+            <i class="fas fa-copy"></i> Copiar chave Pix
+          </button>
+        </div>
+        <div style="font-size:.78rem;color:var(--text-2);line-height:1.45">
+          <b>Como garantir seu horário:</b><br>
+          1. Copie a chave Pix acima e faça o pagamento de <b>${fmt(valorSinal)}</b>.<br>
+          2. Envie o comprovante no WhatsApp pelo botão abaixo.<br>
+          3. A profissional confirmará seu horário em seguida. <i>(Horários sem comprovante não ficam reservados.)</i>
+        </div>
+      </div>
+    ` : '';
 
     document.getElementById('pbConteudo').innerHTML = `
       <div class="pb-card" style="text-align:center;padding:28px 18px">
         <div class="logo-badge" style="background:linear-gradient(135deg,var(--success),var(--success-dark));margin-bottom:16px">
           <i class="fas fa-check"></i>
         </div>
-        <h2 style="font-size:1.35rem;margin-bottom:8px;color:var(--accent)">Pedido enviado!</h2>
-        <p style="font-size:.9rem;color:var(--text-2);line-height:1.5;margin-bottom:18px">
-          Pedido enviado para <b>${esc(pbState.perfil.nomeStudio)}</b>. Você receberá a confirmação no WhatsApp.
+        <h2 style="font-size:1.35rem;margin-bottom:8px;color:var(--accent)">${exigiuSinal ? 'Falta só o sinal via Pix!' : 'Pedido enviado!'}</h2>
+        <p style="font-size:.9rem;color:var(--text-2);line-height:1.5;margin-bottom:16px">
+          ${exigiuSinal
+            ? `Pedido registrado para <b>${esc(pbState.perfil.nomeStudio)}</b>. Pague o sinal e envie o comprovante no WhatsApp para confirmar.`
+            : `Pedido enviado para <b>${esc(pbState.perfil.nomeStudio)}</b>. Você receberá a confirmação no WhatsApp.`}
         </p>
+        ${pixCardHtml}
         <div class="preview-box" style="text-align:left">
           <div class="pv-row"><span>Serviço(s)</span><b>${esc(servNomes)}</b></div>
           <div class="pv-row"><span>Data e hora</span><b>${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}</b></div>
@@ -3795,7 +3930,7 @@ window.pbEnviarSolicitacao = async function(e){
         </div>
         ${waStudio ? `
           <a href="https://wa.me/${waStudio}?text=${msgWa}" target="_blank" class="btn btn-primary btn-block" style="text-decoration:none;margin-bottom:10px">
-            <i class="fab fa-whatsapp"></i> Falar no WhatsApp do studio
+            <i class="fab fa-whatsapp"></i> ${exigiuSinal ? 'Enviar comprovante no WhatsApp' : 'Falar no WhatsApp do studio'}
           </a>
         ` : ''}
         <button type="button" class="btn btn-outline btn-block" onclick="window.location.reload()">
@@ -3809,6 +3944,21 @@ window.pbEnviarSolicitacao = async function(e){
     alert(`Não foi possível enviar sua solicitação. Tente novamente.${detalhe}`);
     btn.innerHTML = orig;
     btn.disabled = false;
+  }
+};
+
+window.pbCopiarChavePix = async function(){
+  const chave = pbState.perfil?.chavePix || '';
+  if(!chave) return;
+  const btn = document.getElementById('pbBtnCopiarPix');
+  try {
+    await navigator.clipboard.writeText(chave);
+    if(btn){
+      btn.innerHTML = '<i class="fas fa-check"></i> Chave Pix copiada!';
+      setTimeout(()=>{ btn.innerHTML = '<i class="fas fa-copy"></i> Copiar chave Pix'; }, 2000);
+    }
+  } catch(e){
+    prompt('Copie a chave Pix:', chave);
   }
 };
 
@@ -3834,7 +3984,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=11', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=12', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
