@@ -1191,6 +1191,16 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
         <label class="field-label">Observações</label>
         <textarea id="clienteObs" rows="2" placeholder="Preferências, alergias, etc."></textarea>
       </div>
+      <div class="switch-row">
+        <div>
+          <span class="sw-label">Dispensar sinal via Pix (cliente fiel)</span>
+          <span class="sw-sub">Não cobra adiantamento ao agendar pelo link público</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="clienteIsentoPix">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-outline" onclick="fecharModais()">Cancelar</button>
         <button type="submit" class="btn btn-primary" id="btnSalvarCliente">Salvar</button>
@@ -3348,6 +3358,7 @@ window.abrirModalCliente = function(){
   document.getElementById('clienteModal').classList.add('show');
   document.getElementById('formCliente').reset();
   document.getElementById('clienteId').value='';
+  document.getElementById('clienteIsentoPix').checked = false;
   document.getElementById('clienteModalTitle').innerText='Nova Cliente';
 };
 window.editarCliente = function(id){
@@ -3360,29 +3371,62 @@ window.editarCliente = function(id){
   document.getElementById('clienteTelefone').value = c.telefone||'';
   document.getElementById('clienteAniversario').value = c.aniversario||'';
   document.getElementById('clienteObs').value = c.obs||'';
+  document.getElementById('clienteIsentoPix').checked = !!c.isentoSinalPix;
 };
+async function sincronizarIsencaoClientePix(telefone, isento, telefoneAnterior){
+  if(!usuarioLogado) return;
+  const uid = usuarioLogado.uid;
+  const telNovo = telefoneWa(telefone);
+  const telAntigo = telefoneWa(telefoneAnterior);
+  try {
+    if(telAntigo && (!isento || telAntigo !== telNovo)){
+      await deleteDoc(doc(db, 'publicProfiles', uid, 'clientesIsentosPix', telAntigo)).catch(()=>{});
+    }
+    if(isento && telNovo){
+      await setDoc(doc(db, 'publicProfiles', uid, 'clientesIsentosPix', telNovo), { isento: true });
+    }
+  } catch(e){
+    console.warn('[ClientesIsentosPix] Aviso ao sincronizar:', e);
+  }
+}
 document.getElementById('formCliente').addEventListener('submit', async e=>{
   e.preventDefault();
   const btn = document.getElementById('btnSalvarCliente');
   const id = document.getElementById('clienteId').value;
+  const antigo = id ? dados.clientes.find(x=>x.id===id) : null;
+  const telefoneAnterior = antigo ? (antigo.telefone || '') : '';
+  const isentoSinalPix = document.getElementById('clienteIsentoPix').checked;
+  const telefone = document.getElementById('clienteTelefone').value;
+  if(isentoSinalPix && !telefoneWa(telefone)){
+    alert('Informe o telefone/WhatsApp da cliente para que o link reconheça a dispensa do sinal.');
+    return;
+  }
   const obj = {
     nome: document.getElementById('clienteNome').value.trim(),
-    telefone: document.getElementById('clienteTelefone').value,
+    telefone,
     aniversario: document.getElementById('clienteAniversario').value,
     obs: document.getElementById('clienteObs').value,
+    isentoSinalPix,
     uid: usuarioLogado.uid
   };
   btn.innerText='Salvando...'; btn.disabled=true;
   try {
     if(id) await updateDoc(doc(db,'clientes',id), obj);
     else await addDoc(collection(db,'clientes'), obj);
+    await sincronizarIsencaoClientePix(telefone, isentoSinalPix, telefoneAnterior);
     fecharModais();
   } catch(err){ alert('Erro: '+err.message); }
   finally { btn.innerText='Salvar'; btn.disabled=false; }
 });
 window.excluirCliente = async function(id){
   if(!confirm('Excluir esta cliente?')) return;
-  try { await deleteDoc(doc(db,'clientes',id)); } catch(e){ alert('Erro: '+e.message); }
+  const c = dados.clientes.find(x=>x.id===id);
+  try {
+    await deleteDoc(doc(db,'clientes',id));
+    if(c && c.telefone){
+      await sincronizarIsencaoClientePix('', false, c.telefone);
+    }
+  } catch(e){ alert('Erro: '+e.message); }
 };
 
 /* ---------- CLIENTES LIST ---------- */
@@ -3397,7 +3441,7 @@ function renderClientes(){
     <div class="client-card">
       <div class="client-header">
         <div>
-          <div class="client-name">${esc(c.nome)}</div>
+          <div class="client-name">${esc(c.nome)} ${c.isentoSinalPix ? '<span class="tag tag-green" style="margin-left:4px">Sem sinal Pix</span>' : ''}</div>
           <div class="client-tel"><i class="fas fa-phone" style="opacity:.5"></i> ${esc(c.telefone||'sem telefone')}</div>
         </div>
         <button class="btn btn-ghost btn-icon-sm" onclick="verFicha('${c.id}')"><i class="fas fa-eye"></i></button>
@@ -3426,7 +3470,7 @@ window.verFicha = function(id){
   document.getElementById('fichaConteudo').innerHTML = `
     <div class="info-banner" style="background:var(--primary-light);color:var(--primary-dark);border-left-color:var(--primary)">
       <i class="fas fa-phone"></i>
-      <div>${esc(c.telefone||'Sem telefone')}${c.aniversario ? '<br>🎂 '+fmtData(c.aniversario) : ''}</div>
+      <div>${esc(c.telefone||'Sem telefone')}${c.aniversario ? '<br>🎂 '+fmtData(c.aniversario) : ''}${c.isentoSinalPix ? '<br><span class="tag tag-green" style="margin-top:4px"><i class="fas fa-star"></i> Cliente fiel · Sem sinal Pix</span>' : ''}</div>
     </div>
     ${manuts.length ? `
       <div class="info-banner warn-banner" style="margin-bottom:12px">
@@ -4062,7 +4106,8 @@ function renderPbEtapas(){
       `).join('')}</div>`
     : '<p style="font-size:.84rem;color:var(--text-soft)">Nenhum dia disponível no período configurado.</p>';
 
-  const exigeSinal = !!(pbState.perfil && pbState.perfil.exigirSinalPix && pbState.perfil.chavePix);
+  const exigeSinalBase = !!(pbState.perfil && pbState.perfil.exigirSinalPix && pbState.perfil.chavePix);
+  const exigeSinal = exigeSinalBase && !pbState.clienteIsentaPix;
   const percSinal = exigeSinal ? (parseInt(pbState.perfil.percentualSinal, 10) || 50) : 0;
   const valorSinal = exigeSinal ? Math.round(valorTotal * (percSinal / 100) * 100) / 100 : 0;
   const valorRestante = Math.max(0, valorTotal - valorSinal);
@@ -4115,27 +4160,36 @@ function renderPbEtapas(){
         <div class="pb-step-title"><span class="tag tag-rose">4</span> Seus dados e revisão</div>
         <div class="pb-step-sub">Sem cadastro e sem senha — só para confirmarmos pelo WhatsApp.</div>
 
-        <div class="preview-box">
+        <div class="preview-box" id="pbResumoBox">
           <div class="pv-title">Resumo do pedido</div>
           <div class="pv-row"><span>Estúdio</span><b>${esc(pbState.perfil.nomeStudio)}</b></div>
           <div class="pv-row"><span>Serviço(s)</span><b>${esc(pbState.selecionados.map(s=>s.nome).join(' + '))}</b></div>
           <div class="pv-row"><span>Data e hora</span><b>${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}</b></div>
           <div class="pv-row"><span>Duração total</span><b>${formatarDuracao(duracaoTotalMin)}</b></div>
           <div class="pv-row"><span>Valor total</span><b style="color:var(--primary-dark)">${fmt(valorTotal)}</b></div>
-          ${exigeSinal ? `
+          <div id="pbSinalResumoRows" style="display:${exigeSinal ? 'block' : 'none'}">
             <div class="pv-row"><span>Sinal para reserva (${percSinal}% via Pix)</span><b style="color:var(--accent)">${fmt(valorSinal)}</b></div>
             <div class="pv-row"><span>Restante no dia</span><b>${fmt(valorRestante)}</b></div>
-          ` : ''}
+          </div>
         </div>
 
-        ${exigeSinal ? `
-          <div class="info-banner warn-banner" style="margin-bottom:14px">
-            <i class="fas fa-qrcode"></i>
-            <div style="font-size:.8rem">
-              <b>Reserva mediante sinal:</b> após enviar o pedido, você verá a <b>chave Pix</b> para copiar e enviar o comprovante no WhatsApp. O horário só é garantido após o envio do comprovante.
+        <div id="pbSinalAvisoBox">
+          ${pbState.clienteIsentaPix ? `
+            <div class="info-banner" style="margin-bottom:14px;background:var(--success-light);color:var(--success-dark);border-left-color:var(--success)">
+              <i class="fas fa-star"></i>
+              <div style="font-size:.8rem">
+                <b>Cliente fiel reconhecida!</b> Para você não é necessário pagar sinal via Pix para agendar.
+              </div>
             </div>
-          </div>
-        ` : ''}
+          ` : (exigeSinal ? `
+            <div class="info-banner warn-banner" style="margin-bottom:14px">
+              <i class="fas fa-qrcode"></i>
+              <div style="font-size:.8rem">
+                <b>Reserva mediante sinal:</b> após enviar o pedido, você verá a <b>chave Pix</b> para copiar e enviar o comprovante no WhatsApp. O horário só é garantido após o envio do comprovante.
+              </div>
+            </div>
+          ` : '')}
+        </div>
 
         <form id="pbFormEnviar" onsubmit="pbEnviarSolicitacao(event)">
           <input type="text" id="pbHpWebsite" class="hp-field" tabindex="-1" autocomplete="off">
@@ -4145,7 +4199,7 @@ function renderPbEtapas(){
           </div>
           <div class="form-group">
             <label class="field-label">Seu WhatsApp (com DDD)</label>
-            <input type="tel" id="pbClienteWhatsapp" required placeholder="(11) 98765-4321" oninput="this.value=formatarTelefone(this.value)">
+            <input type="tel" id="pbClienteWhatsapp" required placeholder="(11) 98765-4321" oninput="pbAoDigitarWhatsapp(this)">
           </div>
           <div class="form-group">
             <label class="field-label">Observação (opcional)</label>
@@ -4262,6 +4316,56 @@ async function carregarHorariosLivresDia(dataIso){
   }
 }
 
+async function pbVerificarIsencaoPix(telFull){
+  if(!pbState.uid || !telFull) return false;
+  try {
+    const snap = await getDoc(doc(db, 'publicProfiles', pbState.uid, 'clientesIsentosPix', telFull));
+    return !!(snap.exists() && snap.data()?.isento === true);
+  } catch(e){
+    return false;
+  }
+}
+
+function pbAtualizarVisualSinalResumo(){
+  const exigeBase = !!(pbState.perfil && pbState.perfil.exigirSinalPix && pbState.perfil.chavePix);
+  const exige = exigeBase && !pbState.clienteIsentaPix;
+  const rows = document.getElementById('pbSinalResumoRows');
+  const aviso = document.getElementById('pbSinalAvisoBox');
+  if(rows) rows.style.display = exige ? 'block' : 'none';
+  if(aviso){
+    if(exigeBase && pbState.clienteIsentaPix){
+      aviso.innerHTML = `<div class="info-banner" style="margin-bottom:14px;background:var(--success-light);color:var(--success-dark);border-left-color:var(--success)">
+        <i class="fas fa-star"></i>
+        <div style="font-size:.8rem"><b>Cliente fiel reconhecida!</b> Para você não é necessário pagar sinal via Pix para agendar.</div>
+      </div>`;
+    } else if(exige){
+      aviso.innerHTML = `<div class="info-banner warn-banner" style="margin-bottom:14px">
+        <i class="fas fa-qrcode"></i>
+        <div style="font-size:.8rem"><b>Reserva mediante sinal:</b> após enviar o pedido, você verá a <b>chave Pix</b> para copiar e enviar o comprovante no WhatsApp. O horário só é garantido após o envio do comprovante.</div>
+      </div>`;
+    } else {
+      aviso.innerHTML = '';
+    }
+  }
+}
+
+window.pbAoDigitarWhatsapp = async function(inputEl){
+  inputEl.value = formatarTelefone(inputEl.value);
+  const dig = inputEl.value.replace(/\D/g, '');
+  if(!pbState.perfil || !pbState.perfil.exigirSinalPix || !pbState.perfil.chavePix) return;
+  if(dig.length === 10 || dig.length === 11){
+    const telFull = '55' + dig;
+    if(pbState.ultimoTelVerificado === telFull) return;
+    pbState.ultimoTelVerificado = telFull;
+    pbState.clienteIsentaPix = await pbVerificarIsencaoPix(telFull);
+    pbAtualizarVisualSinalResumo();
+  } else if(pbState.clienteIsentaPix || pbState.ultimoTelVerificado){
+    pbState.ultimoTelVerificado = '';
+    pbState.clienteIsentaPix = false;
+    pbAtualizarVisualSinalResumo();
+  }
+};
+
 window.pbEnviarSolicitacao = async function(e){
   e.preventDefault();
   if(document.getElementById('pbHpWebsite').value){
@@ -4317,7 +4421,10 @@ window.pbEnviarSolicitacao = async function(e){
     const horaFim = minutosParaHora(fimMin);
     const expiraEm = Timestamp.fromDate(new Date(agoraMs + 24 * 60 * 60 * 1000));
 
-    const exigiuSinal = !!(pbState.perfil && pbState.perfil.exigirSinalPix && pbState.perfil.chavePix);
+    const exigeBase = !!(pbState.perfil && pbState.perfil.exigirSinalPix && pbState.perfil.chavePix);
+    const clienteIsenta = exigeBase ? await comTimeout(pbVerificarIsencaoPix(whatsappFull)) : false;
+    pbState.clienteIsentaPix = clienteIsenta;
+    const exigiuSinal = exigeBase && !clienteIsenta;
     const sinalPercentual = exigiuSinal ? (parseInt(pbState.perfil.percentualSinal, 10) || 50) : 0;
     const valorSinal = exigiuSinal ? Math.round(valorTotal * (sinalPercentual / 100) * 100) / 100 : 0;
 
@@ -4468,7 +4575,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=15', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=16', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
