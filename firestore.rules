@@ -11,13 +11,13 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Controle de usuários e assinaturas (acesso autenticado)
+    // Controle de usuários e assinaturas (liberado para o Google Apps Script REST)
     match /usuarios/{docId} {
-      allow read, write: if request.auth != null;
+      allow read, write: if true;
     }
 
     match /assinaturas/{docId} {
-      allow read, write: if request.auth != null;
+      allow read, write: if true;
     }
 
     // Demais coleções privadas na raiz (servicos, clientes, agendamentos, transacoes)
