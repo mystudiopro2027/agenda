@@ -885,7 +885,7 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
     <div class="card">
       <h3><i class="fab fa-whatsapp" style="color:#25D366"></i> Templates de WhatsApp</h3>
       <p style="font-size:.8rem;color:var(--text-soft);margin-bottom:12px">
-        Variáveis: <code>{nome}</code>, <code>{servico}</code>, <code>{data}</code>, <code>{hora}</code>
+        Variáveis: <code>{nome}</code>, <code>{servico}</code>, <code>{data}</code>, <code>{hora}</code>, <code>{link}</code>
       </p>
       <div class="form-group">
         <label class="field-label">Lembrete (dia anterior)</label>
@@ -898,6 +898,13 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
       <div class="form-group">
         <label class="field-label">Pós-atendimento</label>
         <textarea id="configTemplatePos" rows="3" placeholder="Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção em 21 dias 💖"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="field-label">Lembrete de Manutenção (2 dias antes)</label>
+        <textarea id="configTemplateManutencao" rows="3" placeholder="Oi {nome}! Passando para lembrar que a manutenção do seu {servico} vence em breve ({data}) 💕 Para garantir seu horário, já pode agendar direto pelo meu link: {link}"></textarea>
+        <div style="font-size:.72rem;color:var(--text-soft);margin-top:4px;line-height:1.4">
+          💡 <b>Dica:</b> mantendo <code>{link}</code> na mensagem, o app insere automaticamente o seu link de agendamento online para a cliente já marcar o retorno sozinha.
+        </div>
       </div>
       <button class="btn btn-primary btn-block" onclick="salvarTemplates()">Salvar Templates</button>
     </div>
@@ -1128,13 +1135,15 @@ label.field-label{display:block;font-size:.72rem;font-weight:600;color:var(--tex
         <label class="field-label">Manutenção em quantos dias</label>
         <input type="number" id="servicoManutencaoDias" min="0" max="90" step="1" value="0" placeholder="0">
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(7)">7 dias</button>
+          <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(10)">10 dias</button>
           <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(15)">15 dias</button>
           <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(21)">21 dias</button>
           <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(30)">30 dias</button>
           <button type="button" class="btn btn-xs btn-outline" onclick="setManutencaoDias(0)">Sem manutenção</button>
         </div>
         <div style="font-size:.72rem;color:var(--text-soft);margin-top:4px">
-          Ex.: 15, 21 ou 30. Deixe 0 se este serviço não tem manutenção.
+          Ex.: 7, 10, 15, 21 ou 30. Deixe 0 se este serviço não tem manutenção.
         </div>
       </div>
       <div class="switch-row">
@@ -1327,7 +1336,8 @@ const dados = {
   config: { nomeEmpresa:'My Studio Pro', nomeDono:'', logoBase64:'',
     templateLembrete:'Oi {nome}! Passando para confirmar seu horário amanhã às {hora} para {servico}. Posso confirmar? 💕',
     templateDia:'Oi {nome}, hoje é o dia do seu {servico} às {hora}! Te espero ✨',
-    templatePos:'Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção em 21 dias 💖' },
+    templatePos:'Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção em 21 dias 💖',
+    templateManutencao:'Oi {nome}! Passando para lembrar que a manutenção do seu {servico} vence em breve ({data}) 💕 Para garantir seu horário, já pode agendar direto pelo meu link: {link}' },
   servicos: [], clientes: [], agendamentos: [], transacoes: [], solicitacoes: [], manutencoes: []
 };
 
@@ -1704,6 +1714,8 @@ function preencherConfig(){
   document.getElementById('configTemplateLembrete').value = dados.config.templateLembrete || '';
   document.getElementById('configTemplateDia').value = dados.config.templateDia || '';
   document.getElementById('configTemplatePos').value = dados.config.templatePos || '';
+  const elManut = document.getElementById('configTemplateManutencao');
+  if(elManut) elManut.value = dados.config.templateManutencao || 'Oi {nome}! Passando para lembrar que a manutenção do seu {servico} vence em breve ({data}) 💕 Para garantir seu horário, já pode agendar direto pelo meu link: {link}';
   const prev = document.getElementById('logoPreview');
   prev.innerHTML = dados.config.logoBase64
     ? `<img src="${dados.config.logoBase64}" alt="logo">`
@@ -1777,10 +1789,12 @@ document.getElementById('formAjustes').addEventListener('submit', async e=>{
   } catch(err){ alert('Erro: '+err.message); btn.innerText='Salvar'; btn.disabled=false; }
 });
 window.salvarTemplates = async ()=>{
+  const tplManut = document.getElementById('configTemplateManutencao')?.value || '';
   await setDoc(doc(db,'configuracoes',usuarioLogado.uid), {
     templateLembrete: document.getElementById('configTemplateLembrete').value,
     templateDia: document.getElementById('configTemplateDia').value,
-    templatePos: document.getElementById('configTemplatePos').value
+    templatePos: document.getElementById('configTemplatePos').value,
+    templateManutencao: tplManut
   }, {merge:true});
   alert('Templates salvos ✓');
 };
@@ -2638,7 +2652,7 @@ function renderManutencoesDashboard(){
     if(m.status !== 'pendente') continue;
     if(temAgendamentoFuturoParaManutencao(m)) continue;
     const diff = diasEntreIso(hoje, m.dataVencimento);
-    if(diff > 3 || diff < -60) continue;
+    if(diff > 2 || diff < -60) continue;
     elegiveis.push({ ...m, diffDias: diff });
   }
 
@@ -2712,13 +2726,18 @@ window.whatsappManutencaoGrupo = function(key){
   const tel = cli?.telefone || g.clienteWhatsapp || '';
   const servs = [...new Set(g.itens.map(i => i.servicoNome))].join(' + ');
   const venc = g.itens.sort((a,b) => a.diffDias - b.diffDias)[0]?.dataVencimento;
-  const tpl = dados.config.templatePos || 'Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção 💖';
+  const linkStudio = dados.config.slug ? getLinkPublico(dados.config.slug) : '';
+  const padrao = linkStudio
+    ? 'Oi {nome}! Passando para lembrar que a manutenção do seu {servico} vence em breve ({data}) 💕 Para garantir seu horário, já pode agendar direto pelo meu link: {link}'
+    : 'Oi {nome}! Passando para lembrar que a manutenção do seu {servico} vence em breve ({data}) 💕 Vamos agendar seu retorno?';
+  const tpl = dados.config.templateManutencao || padrao;
   const msg = aplicarTemplate(tpl, {
     nome: g.clienteNome,
     servico: servs,
     data: venc ? fmtData(venc) : '',
-    hora: ''
-  });
+    hora: '',
+    link: linkStudio
+  }).replace(/\s{2,}/g, ' ').trim();
   abrirWa(tel, msg);
 };
 
@@ -3635,11 +3654,13 @@ function renderAjustes(){
 }
 
 /* ---------- WHATSAPP ---------- */
-function aplicarTemplate(tpl, dados){
-  return (tpl||'').replace(/{nome}/g, dados.nome||'')
-    .replace(/{servico}/g, dados.servico||'')
-    .replace(/{data}/g, dados.data||'')
-    .replace(/{hora}/g, dados.hora||'');
+function aplicarTemplate(tpl, d){
+  const linkStudio = d.link !== undefined ? d.link : (dados.config.slug ? getLinkPublico(dados.config.slug) : '');
+  return (tpl||'').replace(/{nome}/g, d.nome||'')
+    .replace(/{servico}/g, d.servico||'')
+    .replace(/{data}/g, d.data||'')
+    .replace(/{hora}/g, d.hora||'')
+    .replace(/{link}/g, linkStudio||'');
 }
 function telefoneWa(tel){
   let d = (tel||'').replace(/\D/g,'');
@@ -4575,7 +4596,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=16', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=17', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
