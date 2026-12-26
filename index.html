@@ -1314,9 +1314,15 @@ body.guia-ativo{padding-bottom:260px}
       <div class="inst-step">
         <div class="inst-step-head">
           <span class="inst-num">1</span>
-          <span class="inst-step-title">Abra o link no navegador Safari</span>
+          <span class="inst-step-title">Copie este link e abra no Safari</span>
         </div>
-        <div class="inst-step-desc">No iPhone, a instalação funciona pelo navegador <b>Safari</b> (o ícone da bússola azul).</div>
+        <div class="inst-step-desc">No iPhone, a instalação funciona pelo navegador <b>Safari</b> (o ícone da bússola azul). Copie o link abaixo e abra lá:</div>
+        <div class="inst-mock" style="gap:8px;padding:8px 10px">
+          <span style="font-size:.73rem;color:var(--primary-dark);font-weight:600;word-break:break-all;flex:1">https://mystudiopro2027.github.io/agenda/</span>
+          <button type="button" class="btn btn-primary btn-xs" id="btnCopiarLinkInstalar" onclick="copiarLinkInstalarApp()" style="flex-shrink:0">
+            <i class="fas fa-copy"></i> Copiar
+          </button>
+        </div>
       </div>
 
       <div class="inst-step">
@@ -4075,6 +4081,32 @@ window.instalarAppDiretoAndroid = async function(){
   deferredPrompt = null;
 };
 
+window.copiarLinkInstalarApp = async function(){
+  const url = 'https://mystudiopro2027.github.io/agenda/';
+  const btn = document.getElementById('btnCopiarLinkInstalar');
+  try {
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(url);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    if(btn){
+      const orig = btn.innerHTML;
+      btn.innerHTML = '<i class="fas fa-check"></i> Copiado!';
+      setTimeout(()=>{ btn.innerHTML = orig; }, 1800);
+    }
+  } catch(e){
+    prompt('Copie o link abaixo e abra no Safari:', url);
+  }
+};
+
 /* ---------- PDF ---------- */
 window.gerarPDFTransacoes = function(){
   const { jsPDF } = window.jspdf;
@@ -5302,7 +5334,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=23', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=24', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
