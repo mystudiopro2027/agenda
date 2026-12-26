@@ -353,6 +353,10 @@ body.guia-ativo{padding-bottom:260px}
 .workday-slots{display:flex;flex-direction:column;gap:6px}
 .workday-slot{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .workday-slot input[type="time"],.workday-slot select{flex:1;min-width:95px;padding:8px 10px;font-size:.85rem;font-weight:600}
+.workday-turno{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.workday-turno-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.workday-turno-label{font-size:.76rem;font-weight:700;color:var(--primary-dark);display:flex;align-items:center;gap:5px}
+.workday-turno-off{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.76rem;color:var(--text-soft)}
 .chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .date-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--border-strong);
   border-radius:999px;padding:4px 10px;font-size:.76rem;color:var(--text-2);font-weight:600}
@@ -1916,15 +1920,16 @@ const SLUGS_RESERVADOS = ['admin','login','app','api','suporte','mystudiopro','a
 const DIAS_SEMANA_LABELS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const DEFAULT_HORARIOS_TRABALHO = {
   0: [],
-  1: [{inicio:'09:00', fim:'18:00'}],
-  2: [{inicio:'09:00', fim:'18:00'}],
-  3: [{inicio:'09:00', fim:'18:00'}],
-  4: [{inicio:'09:00', fim:'18:00'}],
-  5: [{inicio:'09:00', fim:'18:00'}],
-  6: [{inicio:'09:00', fim:'14:00'}]
+  1: [{inicio:'09:00', fim:'12:00'}, {inicio:'13:30', fim:'18:00'}],
+  2: [{inicio:'09:00', fim:'12:00'}, {inicio:'13:30', fim:'18:00'}],
+  3: [{inicio:'09:00', fim:'12:00'}, {inicio:'13:30', fim:'18:00'}],
+  4: [{inicio:'09:00', fim:'12:00'}, {inicio:'13:30', fim:'18:00'}],
+  5: [{inicio:'09:00', fim:'12:00'}, {inicio:'13:30', fim:'18:00'}],
+  6: [{inicio:'09:00', fim:'12:00'}]
 };
 
 let horariosTrabalhoEdit = JSON.parse(JSON.stringify(DEFAULT_HORARIOS_TRABALHO));
+let horariosTurnosEdit = {};
 let diasBloqueadosEdit = [];
 
 function normalizarSlug(txt){
@@ -1954,6 +1959,46 @@ function cloneHorariosDefault(h){
   return res;
 }
 
+function faixasParaTurnos(faixas){
+  const lista = Array.isArray(faixas) ? faixas : [];
+  let manha = { ativo: false, inicio: '09:00', fim: '12:00' };
+  let tarde = { ativo: false, inicio: '13:30', fim: '18:00' };
+  if(lista.length >= 2){
+    manha = { ativo: true, inicio: lista[0].inicio || '09:00', fim: lista[0].fim || '12:00' };
+    tarde = { ativo: true, inicio: lista[1].inicio || '13:30', fim: lista[1].fim || '18:00' };
+  } else if(lista.length === 1){
+    const fx = lista[0];
+    const hIni = parseInt(String(fx.inicio || '09:00').split(':')[0], 10) || 0;
+    if(hIni >= 12){
+      tarde = { ativo: true, inicio: fx.inicio || '13:30', fim: fx.fim || '18:00' };
+    } else {
+      manha = { ativo: true, inicio: fx.inicio || '09:00', fim: fx.fim || '12:00' };
+    }
+  }
+  return { manha, tarde };
+}
+
+function sincronizarTurnosParaFaixas(){
+  const res = {};
+  for(let d=0; d<=6; d++){
+    const t = horariosTurnosEdit[d] || { manha:{ativo:false,inicio:'09:00',fim:'12:00'}, tarde:{ativo:false,inicio:'13:30',fim:'18:00'} };
+    const faixas = [];
+    if(t.manha && t.manha.ativo) faixas.push({ inicio: t.manha.inicio, fim: t.manha.fim });
+    if(t.tarde && t.tarde.ativo) faixas.push({ inicio: t.tarde.inicio, fim: t.tarde.fim });
+    res[d] = faixas;
+  }
+  horariosTrabalhoEdit = res;
+}
+
+function inicializarTurnosDeHorarios(h){
+  const cloned = cloneHorariosDefault(h);
+  horariosTurnosEdit = {};
+  for(let d=0; d<=6; d++){
+    horariosTurnosEdit[d] = faixasParaTurnos(cloned[d]);
+  }
+  sincronizarTurnosParaFaixas();
+}
+
 function preencherConfigPublica(){
   const cfg = dados.config || {};
   const slug = cfg.slug || '';
@@ -1972,7 +2017,7 @@ function preencherConfigPublica(){
   document.getElementById('pubAntecedenciaMax').value = cfg.antecedenciaMaximaDias !== undefined ? cfg.antecedenciaMaximaDias : 30;
   document.getElementById('pubIntervaloMin').value = String(cfg.intervaloEntreAtendimentosMin || 0);
 
-  horariosTrabalhoEdit = cloneHorariosDefault(cfg.horariosTrabalho);
+  inicializarTurnosDeHorarios(cfg.horariosTrabalho);
   diasBloqueadosEdit = Array.isArray(cfg.diasBloqueados) ? [...cfg.diasBloqueados].sort() : [];
 
   atualizarBoxLinkPublico(slug);
@@ -2037,53 +2082,86 @@ function gerarOpcoesHorarioSelect(valorAtual){
 function renderHorariosTrabalho(){
   const cont = document.getElementById('pubHorariosTrabalhoList');
   if(!cont) return;
+  if(!horariosTurnosEdit || !horariosTurnosEdit[0]) inicializarTurnosDeHorarios(horariosTrabalhoEdit);
   let html = '';
   for(let d=0; d<=6; d++){
-    const faixas = horariosTrabalhoEdit[d] || [];
-    const aberto = faixas.length > 0;
+    const t = horariosTurnosEdit[d];
+    const aberto = !!(t.manha.ativo || t.tarde.ativo);
     html += `<div class="workday-box">
       <div class="workday-head">
-        <span class="workday-name">${DIAS_SEMANA_LABELS[d]} ${!aberto ? '<span class="tag tag-slate" style="margin-left:6px">Fechado</span>' : ''}</span>
+        <span class="workday-name">${DIAS_SEMANA_LABELS[d]} ${!aberto ? '<span class="tag tag-slate" style="margin-left:6px">Não atende</span>' : ''}</span>
         <div style="display:flex;gap:6px">
-          ${aberto ? `<button type="button" class="btn btn-xs btn-outline" onclick="adicionarFaixaTrabalho(${d})">+ Faixa</button>` : ''}
           <button type="button" class="btn btn-xs ${aberto ? 'btn-ghost' : 'btn-outline'}" onclick="toggleDiaTrabalho(${d})">
-            ${aberto ? 'Fechar dia' : 'Abrir dia'}
+            ${aberto ? 'Não vou atender' : 'Atender este dia'}
           </button>
         </div>
       </div>
-      ${aberto ? `<div class="workday-slots">${faixas.map((fx, idx)=>`
-        <div class="workday-slot">
-          <select onchange="atualizarFaixaTrabalho(${d},${idx},'inicio',this.value)">${gerarOpcoesHorarioSelect(fx.inicio)}</select>
-          <span style="font-size:.78rem;color:var(--text-soft)">às</span>
-          <select onchange="atualizarFaixaTrabalho(${d},${idx},'fim',this.value)">${gerarOpcoesHorarioSelect(fx.fim)}</select>
-          <button type="button" class="btn btn-xs btn-ghost" style="color:var(--danger)" onclick="removerFaixaTrabalho(${d},${idx})"><i class="fas fa-times"></i></button>
+      ${aberto ? `<div class="workday-slots">
+        <div class="workday-turno">
+          ${t.manha.ativo ? `
+            <div class="workday-turno-head">
+              <span class="workday-turno-label"><i class="fas fa-sun"></i> Manhã</span>
+              <button type="button" class="btn btn-xs btn-ghost" style="color:var(--text-soft);font-size:.72rem" onclick="toggleTurnoTrabalho(${d},'manha')">Não vou atender</button>
+            </div>
+            <div class="workday-slot">
+              <select onchange="atualizarTurnoTrabalho(${d},'manha','inicio',this.value)">${gerarOpcoesHorarioSelect(t.manha.inicio)}</select>
+              <span style="font-size:.78rem;color:var(--text-soft)">às</span>
+              <select onchange="atualizarTurnoTrabalho(${d},'manha','fim',this.value)">${gerarOpcoesHorarioSelect(t.manha.fim)}</select>
+            </div>
+          ` : `
+            <div class="workday-turno-off">
+              <span><i class="fas fa-sun" style="opacity:.5"></i> <b>Manhã:</b> Não vou atender</span>
+              <button type="button" class="btn btn-xs btn-outline" onclick="toggleTurnoTrabalho(${d},'manha')">Atender manhã</button>
+            </div>
+          `}
         </div>
-      `).join('')}</div>` : ''}
+        <div class="workday-turno">
+          ${t.tarde.ativo ? `
+            <div class="workday-turno-head">
+              <span class="workday-turno-label"><i class="fas fa-cloud-sun"></i> Tarde</span>
+              <button type="button" class="btn btn-xs btn-ghost" style="color:var(--text-soft);font-size:.72rem" onclick="toggleTurnoTrabalho(${d},'tarde')">Não vou atender</button>
+            </div>
+            <div class="workday-slot">
+              <select onchange="atualizarTurnoTrabalho(${d},'tarde','inicio',this.value)">${gerarOpcoesHorarioSelect(t.tarde.inicio)}</select>
+              <span style="font-size:.78rem;color:var(--text-soft)">às</span>
+              <select onchange="atualizarTurnoTrabalho(${d},'tarde','fim',this.value)">${gerarOpcoesHorarioSelect(t.tarde.fim)}</select>
+            </div>
+          ` : `
+            <div class="workday-turno-off">
+              <span><i class="fas fa-cloud-sun" style="opacity:.5"></i> <b>Tarde:</b> Não vou atender</span>
+              <button type="button" class="btn btn-xs btn-outline" onclick="toggleTurnoTrabalho(${d},'tarde')">Atender tarde</button>
+            </div>
+          `}
+        </div>
+      </div>` : ''}
     </div>`;
   }
   cont.innerHTML = html;
 }
 
 window.toggleDiaTrabalho = function(d){
-  if(horariosTrabalhoEdit[d] && horariosTrabalhoEdit[d].length){
-    horariosTrabalhoEdit[d] = [];
+  if(!horariosTurnosEdit[d]) horariosTurnosEdit[d] = faixasParaTurnos([]);
+  const aberto = !!(horariosTurnosEdit[d].manha.ativo || horariosTurnosEdit[d].tarde.ativo);
+  if(aberto){
+    horariosTurnosEdit[d].manha.ativo = false;
+    horariosTurnosEdit[d].tarde.ativo = false;
   } else {
-    horariosTrabalhoEdit[d] = [{inicio:'09:00', fim:'18:00'}];
+    horariosTurnosEdit[d].manha = { ativo: true, inicio: horariosTurnosEdit[d].manha.inicio || '09:00', fim: horariosTurnosEdit[d].manha.fim || '12:00' };
+    horariosTurnosEdit[d].tarde = { ativo: true, inicio: horariosTurnosEdit[d].tarde.inicio || '13:30', fim: horariosTurnosEdit[d].tarde.fim || '18:00' };
   }
+  sincronizarTurnosParaFaixas();
   renderHorariosTrabalho();
 };
-window.adicionarFaixaTrabalho = function(d){
-  horariosTrabalhoEdit[d] = horariosTrabalhoEdit[d] || [];
-  horariosTrabalhoEdit[d].push({inicio:'13:00', fim:'18:00'});
+window.toggleTurnoTrabalho = function(d, turno){
+  if(!horariosTurnosEdit[d] || !horariosTurnosEdit[d][turno]) return;
+  horariosTurnosEdit[d][turno].ativo = !horariosTurnosEdit[d][turno].ativo;
+  sincronizarTurnosParaFaixas();
   renderHorariosTrabalho();
 };
-window.removerFaixaTrabalho = function(d, idx){
-  horariosTrabalhoEdit[d].splice(idx, 1);
-  renderHorariosTrabalho();
-};
-window.atualizarFaixaTrabalho = function(d, idx, campo, val){
-  if(horariosTrabalhoEdit[d] && horariosTrabalhoEdit[d][idx]){
-    horariosTrabalhoEdit[d][idx][campo] = val;
+window.atualizarTurnoTrabalho = function(d, turno, campo, val){
+  if(horariosTurnosEdit[d] && horariosTurnosEdit[d][turno]){
+    horariosTurnosEdit[d][turno][campo] = val;
+    sincronizarTurnosParaFaixas();
   }
 };
 
@@ -5026,7 +5104,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=20', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=21', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
