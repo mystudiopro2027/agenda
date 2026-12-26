@@ -3337,6 +3337,7 @@ function renderAgendaItem(a){
       ${a.status==='agendado' ? `
         <button class="btn btn-xs btn-outline" onclick="whatsappLembrete('${a.id}')"><i class="fab fa-whatsapp" style="color:#25D366"></i> Lembrete</button>
         <button class="btn btn-xs btn-success" onclick="abrirConcluir('${a.id}')"><i class="fas fa-check"></i> Concluir</button>
+        <button class="btn btn-xs btn-outline" style="color:var(--danger);border-color:rgba(217,67,67,.35)" onclick="cancelarAgendamento('${a.id}')"><i class="fas fa-ban"></i> Cancelar</button>
         <button class="btn btn-xs btn-outline" onclick="editarAgendamento('${a.id}')"><i class="fas fa-edit"></i></button>
         <button class="btn btn-xs btn-ghost" style="color:var(--danger)" onclick="excluirAgendamento('${a.id}')"><i class="fas fa-trash"></i></button>
       ` : a.status==='concluido' ? `
@@ -3444,6 +3445,22 @@ document.getElementById('formAgendamento').addEventListener('submit', async e=>{
   } catch(err){ alert('Erro: '+err.message); }
   finally { btn.innerText='Salvar'; btn.disabled=false; }
 });
+
+window.cancelarAgendamento = async function(id){
+  const a = dados.agendamentos.find(x=>x.id===id); if(!a) return;
+  const msg = `Cancelar o agendamento de ${a.cliente_nome || 'cliente'} em ${fmtData(a.data)} às ${a.hora}?\n\nO horário voltará a ficar livre no link de agendamento e o cancelamento ficará registrado no histórico da cliente.`;
+  if(!confirm(msg)) return;
+  try {
+    await updateDoc(doc(db,'agendamentos',id), {
+      status: 'cancelado',
+      canceladoEm: serverTimestamp()
+    });
+    a.status = 'cancelado';
+    await sincronizarOcupacaoDia(a.data);
+    renderAgenda();
+    renderInicio();
+  } catch(e){ alert('Erro ao cancelar: '+e.message); }
+};
 
 window.excluirAgendamento = async function(id){
   const a = dados.agendamentos.find(x=>x.id===id); if(!a) return;
@@ -3878,6 +3895,21 @@ window.verFicha = function(id){
         <div class="li-value positive" style="font-size:.82rem">${fmt(t.valor_cobrado)}</div>
       </div>
     `).join('') || '<p style="font-size:.82rem;color:var(--text-soft);padding:8px">Nenhum atendimento</p>'}
+    ${(()=>{
+      const cancelados = ags.filter(a=>a.status==='cancelado' || a.status==='faltou')
+        .sort((a,b)=>`${b.data} ${b.hora}`.localeCompare(`${a.data} ${a.hora}`));
+      if(!cancelados.length) return '';
+      return `<h3 style="margin:16px 0 8px;font-size:.95rem;color:var(--danger)">Cancelamentos (${cancelados.length})</h3>
+        ${cancelados.slice(0,10).map(a=>`
+          <div class="list-item" style="padding:10px;opacity:.85">
+            <div class="li-info">
+              <h4 style="font-size:.85rem">${fmtData(a.data)} · ${a.hora}</h4>
+              <p style="font-size:.75rem">${esc(nomeServicos(a))}</p>
+            </div>
+            <span class="tag ${a.status==='faltou' ? 'tag-red' : 'tag-slate'}">${a.status==='faltou' ? 'Faltou' : 'Cancelado'}</span>
+          </div>
+        `).join('')}`;
+    })()}
     ${c.obs ? `<div class="info-banner" style="margin-top:14px"><i class="fas fa-sticky-note"></i><div>${esc(c.obs)}</div></div>` : ''}
   `;
   history.pushState({modal:true},'','#modal');
@@ -5334,7 +5366,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=24', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=25', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
