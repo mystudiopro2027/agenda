@@ -357,6 +357,21 @@ body.guia-ativo{padding-bottom:260px}
 .workday-turno-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
 .workday-turno-label{font-size:.76rem;font-weight:700;color:var(--primary-dark);display:flex;align-items:center;gap:5px}
 .workday-turno-off{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.76rem;color:var(--text-soft)}
+
+/* MODAL INSTALAR APP NA TELA INICIAL */
+.inst-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.inst-tab{border:1.5px solid var(--border);background:var(--surface-2);color:var(--text-soft);border-radius:12px;padding:10px 8px;font-size:.82rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-family:inherit;transition:all .2s}
+.inst-tab.active{border-color:var(--primary);background:var(--primary-light);color:var(--primary-dark)}
+.inst-step{background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px}
+.inst-step-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.inst-num{width:24px;height:24px;border-radius:50%;background:var(--primary);color:#fff;font-size:.76rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.inst-step-title{font-size:.85rem;font-weight:700;color:var(--text);line-height:1.3}
+.inst-step-desc{font-size:.78rem;color:var(--text-soft);line-height:1.45;margin-bottom:8px}
+.inst-mock{background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.78rem;color:var(--text)}
+.inst-mock-bar{justify-content:space-around;padding:8px 10px;color:#64748b}
+.inst-highlight-circle{width:34px;height:34px;border-radius:50%;background:var(--primary-light);border:2px solid var(--primary);color:var(--primary-dark);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 4px rgba(183,110,121,.2)}
+.inst-app-preview{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px dashed var(--primary);border-radius:12px;padding:10px 12px;margin-top:6px}
+.inst-app-icon{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.25rem;box-shadow:0 4px 10px rgba(107,45,60,.25);flex-shrink:0}
 .chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .date-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--border-strong);
   border-radius:999px;padding:4px 10px;font-size:.76rem;color:var(--text-2);font-weight:600}
@@ -966,6 +981,12 @@ body.guia-ativo{padding-bottom:260px}
       <a href="https://wa.me/639661583887?text=Ol%C3%A1%2C+preciso+de+suporte+no+My+Studio+Pro" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-block" style="text-decoration:none;margin-bottom:8px">
         <i class="fab fa-whatsapp" style="color:#25D366;font-size:1.15rem"></i> Suporte no WhatsApp
       </a>
+      <a href="https://mystudiopro2027.github.io/acesso/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-block" style="text-decoration:none;margin-bottom:8px">
+        <i class="fas fa-play-circle" style="color:var(--primary)"></i> Assistir vídeos tutoriais
+      </a>
+      <button type="button" class="btn btn-outline btn-block" style="margin-bottom:8px" onclick="abrirModalInstalarApp()">
+        <i class="fas fa-mobile-alt" style="color:var(--primary)"></i> Como instalar o app no celular
+      </button>
       <button type="button" class="btn btn-outline btn-block" onclick="iniciarGuiaPrimeiroAcesso(true)">
         <i class="fas fa-compass" style="color:var(--primary)"></i> Refazer o guia de primeiro acesso
       </button>
@@ -1271,6 +1292,133 @@ body.guia-ativo{padding-bottom:260px}
   </div>
 </div>
 
+<!-- ===== MODAL COMO INSTALAR O APP NO CELULAR ===== -->
+<div class="modal-overlay" id="instalarAppModal" onclick="if(event.target===this) fecharModais()">
+  <div class="modal" style="max-height:88vh;overflow-y:auto">
+    <h2 style="font-size:1.15rem;margin-bottom:6px"><i class="fas fa-mobile-alt" style="color:var(--primary)"></i> Colocar o app na tela do celular</h2>
+    <p style="font-size:.8rem;color:var(--text-soft);margin-bottom:14px;line-height:1.45">
+      Deixe o ícone do <b>My Studio Pro</b> na área de trabalho do seu celular para abrir em 1 toque, igual a qualquer aplicativo.
+    </p>
+
+    <div class="inst-tabs">
+      <button type="button" class="inst-tab active" id="instTabIphone" onclick="trocarAbaInstalar('iphone')">
+        <i class="fab fa-apple" style="font-size:1rem"></i> iPhone
+      </button>
+      <button type="button" class="inst-tab" id="instTabAndroid" onclick="trocarAbaInstalar('android')">
+        <i class="fab fa-android" style="font-size:1rem;color:#3DDC84"></i> Android
+      </button>
+    </div>
+
+    <!-- TUTORIAL IPHONE -->
+    <div id="instConteudoIphone">
+      <div class="inst-step">
+        <div class="inst-step-head">
+          <span class="inst-num">1</span>
+          <span class="inst-step-title">Abra o link no navegador Safari</span>
+        </div>
+        <div class="inst-step-desc">No iPhone, a instalação funciona pelo navegador <b>Safari</b> (o ícone da bússola azul).</div>
+      </div>
+
+      <div class="inst-step">
+        <div class="inst-step-head">
+          <span class="inst-num">2</span>
+          <span class="inst-step-title">Toque no botão Compartilhar</span>
+        </div>
+        <div class="inst-step-desc">Na barra inferior do Safari, toque no ícone de <b>quadrado com uma seta para cima</b>:</div>
+        <div class="inst-mock inst-mock-bar">
+          <i class="fas fa-chevron-left" style="opacity:.4"></i>
+          <i class="fas fa-chevron-right" style="opacity:.4"></i>
+          <span class="inst-highlight-circle" title="Compartilhar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          </span>
+          <i class="far fa-bookmark" style="opacity:.4"></i>
+          <i class="far fa-clone" style="opacity:.4"></i>
+        </div>
+      </div>
+
+      <div class="inst-step">
+        <div class="inst-step-head">
+          <span class="inst-num">3</span>
+          <span class="inst-step-title">Toque em "Adicionar à Tela de Início"</span>
+        </div>
+        <div class="inst-step-desc">Role as opções para baixo até encontrar este botão:</div>
+        <div class="inst-mock" style="border-color:var(--primary);background:var(--primary-light)">
+          <span style="font-weight:700;color:var(--primary-dark)">Adicionar à Tela de Início</span>
+          <i class="far fa-plus-square" style="font-size:1.1rem;color:var(--primary-dark)"></i>
+        </div>
+      </div>
+
+      <div class="inst-step">
+        <div class="inst-step-head">
+          <span class="inst-num">4</span>
+          <span class="inst-step-title">Toque em "Adicionar" e pronto!</span>
+        </div>
+        <div class="inst-step-desc">O ícone do <b>My Studio Pro</b> vai aparecer direto na tela inicial do seu iPhone:</div>
+        <div class="inst-app-preview">
+          <div class="inst-app-icon"><i class="fas fa-spa"></i></div>
+          <div>
+            <div style="font-weight:700;font-size:.84rem;color:var(--text)">My Studio Pro</div>
+            <div style="font-size:.74rem;color:var(--text-soft)">Pronto na sua tela inicial para abrir em 1 toque</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TUTORIAL ANDROID -->
+    <div id="instConteudoAndroid" style="display:none">
+      <div id="instBtnDiretoWrap" style="display:none;margin-bottom:12px">
+        <button type="button" class="btn btn-primary btn-block" onclick="instalarAppDiretoAndroid()" style="padding:12px;font-size:.9rem">
+          <i class="fas fa-download"></i> Instalar Aplicativo Agora (1 toque)
+        </button>
+        <p style="font-size:.74rem;color:var(--text-soft);text-align:center;margin-top:6px">Ou siga o passo a passo abaixo pelo Google Chrome:</p>
+      </div>
+
+      <div class="inst-step">
+        <div class="inst-step-head">
+          <span class="inst-num">1</span>
+          <span class="inst-step-title">Toque nos 3 pontinhos no canto superior</span>
+        </div>
+        <div class="inst-step-desc">No Google Chrome, toque nos <b>3 pontinhos (⋮)</b> lá em cima, no canto direito:</div>
+        <div class="inst-mock">
+          <span style="font-size:.75rem;color:var(--text-soft)"><i class="fas fa-lock" style="font-size:.7rem;margin-right:4px"></i> mystudiopro...</span>
+          <span class="inst-highlight-circle" style="width:30px;height:30px"><i class="fas fa-ellipsis-v"></i></span>
+        </div>
+      </div>
+
+      <div class="inst-step">
+        <div class="inst-step-head">
+          <span class="inst-num">2</span>
+          <span class="inst-step-title">Toque em "Instalar aplicativo"</span>
+        </div>
+        <div class="inst-step-desc">No menu que abrir, procure a opção <b>Instalar aplicativo</b> (ou <b>Adicionar à tela inicial</b>):</div>
+        <div class="inst-mock" style="border-color:var(--primary);background:var(--primary-light)">
+          <span style="font-weight:700;color:var(--primary-dark)"><i class="fas fa-mobile-alt" style="margin-right:6px"></i> Instalar aplicativo</span>
+          <i class="fas fa-download" style="color:var(--primary-dark)"></i>
+        </div>
+      </div>
+
+      <div class="inst-step">
+        <div class="inst-step-head">
+          <span class="inst-num">3</span>
+          <span class="inst-step-title">Confirme em "Instalar" e pronto!</span>
+        </div>
+        <div class="inst-step-desc">Em poucos segundos o logo do <b>My Studio Pro</b> aparece na área de trabalho do seu celular:</div>
+        <div class="inst-app-preview">
+          <div class="inst-app-icon"><i class="fas fa-spa"></i></div>
+          <div>
+            <div style="font-weight:700;font-size:.84rem;color:var(--text)">My Studio Pro</div>
+            <div style="font-size:.74rem;color:var(--text-soft)">Instalado na tela inicial do seu Android</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-actions" style="margin-top:14px">
+      <button type="button" class="btn btn-primary btn-block" onclick="fecharModais()">Entendi, fechar</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== MODAL SELECT CUSTOMIZADO ===== -->
 <div class="modal-overlay" id="customSelectModal" onclick="if(event.target===this) fecharCustomSelect()">
   <div class="modal">
@@ -1437,8 +1585,8 @@ document.querySelectorAll('.nav-item').forEach(item=>{
   item.addEventListener('click', e=>{ e.preventDefault(); abrirAba(item.dataset.target, true); });
 });
 window.addEventListener('popstate', e=>{
-  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal']
-    .forEach(id=>document.getElementById(id).classList.remove('show'));
+  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal','instalarAppModal']
+    .forEach(id=>document.getElementById(id)?.classList.remove('show'));
   const target = (e.state && e.state.tab) || (location.hash.startsWith('#tab-') ? location.hash.substring(1) : 'tab-inicio');
   abrirAba(target, false);
 });
@@ -3885,12 +4033,46 @@ window.whatsappCliente = function(id){
 
 /* ---------- MODAIS FECHAR ---------- */
 window.fecharModais = function(){
-  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal']
-    .forEach(id=>document.getElementById(id).classList.remove('show'));
+  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal','instalarAppModal']
+    .forEach(id=>document.getElementById(id)?.classList.remove('show'));
   if(location.hash==='#modal') history.back();
   if(typeof guiaEstado !== 'undefined' && guiaEstado.ativo){
     toggleMinimizarGuia(false);
   }
+};
+
+window.abrirModalInstalarApp = function(){
+  const wrapDireto = document.getElementById('instBtnDiretoWrap');
+  if(wrapDireto) wrapDireto.style.display = deferredPrompt ? 'block' : 'none';
+  trocarAbaInstalar('iphone');
+  document.getElementById('instalarAppModal')?.classList.add('show');
+  history.pushState({tab: 'tab-ajustes'}, '', '#modal');
+};
+
+window.trocarAbaInstalar = function(so){
+  const isIphone = so !== 'android';
+  document.getElementById('instTabIphone')?.classList.toggle('active', isIphone);
+  document.getElementById('instTabAndroid')?.classList.toggle('active', !isIphone);
+  const cIp = document.getElementById('instConteudoIphone');
+  const cAn = document.getElementById('instConteudoAndroid');
+  if(cIp) cIp.style.display = isIphone ? 'block' : 'none';
+  if(cAn) cAn.style.display = isIphone ? 'none' : 'block';
+  const wrapDireto = document.getElementById('instBtnDiretoWrap');
+  if(wrapDireto) wrapDireto.style.display = (!isIphone && deferredPrompt) ? 'block' : 'none';
+};
+
+window.instalarAppDiretoAndroid = async function(){
+  if(!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const { outcome } = await deferredPrompt.userChoice;
+  if(outcome === 'accepted'){
+    const btn = document.getElementById('installAppBtn');
+    if(btn) btn.style.display = 'none';
+    const wrap = document.getElementById('instBtnDiretoWrap');
+    if(wrap) wrap.style.display = 'none';
+    fecharModais();
+  }
+  deferredPrompt = null;
 };
 
 /* ---------- PDF ---------- */
@@ -4869,8 +5051,8 @@ function getPassosGuia(){
     {
       tab: 'tab-ajustes',
       targetId: 'cardSuporteAjustes',
-      titulo: '5. Suporte no WhatsApp e Guia',
-      desc: 'Sempre que precisar de ajuda, toque em <b>Suporte no WhatsApp</b> — você pode chamar nossa equipe no momento que quiser. E logo abaixo você pode <b>refazer todo este guia</b> sempre que precisar!'
+      titulo: '5. Suporte no WhatsApp, Vídeos e Instalação',
+      desc: 'Aqui você pode chamar nosso <b>Suporte no WhatsApp</b> quando quiser, <b>assistir vídeos tutoriais</b>, ver como <b>colocar o ícone do app na tela do celular</b> e <b>refazer este guia</b> sempre que precisar!'
     },
     {
       tab: 'tab-inicio',
@@ -5120,7 +5302,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=22', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=23', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
