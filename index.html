@@ -955,6 +955,10 @@ body.guia-ativo{padding-bottom:260px}
         Variáveis: <code>{nome}</code>, <code>{servico}</code>, <code>{data}</code>, <code>{hora}</code>, <code>{link}</code>
       </p>
       <div class="form-group">
+        <label class="field-label">Confirmação de agendamento (ao aprovar pedido)</label>
+        <textarea id="configTemplateConfirmacao" rows="3" placeholder="Oi {nome}! Seu agendamento para {servico} no dia {data} às {hora} foi confirmado! Te espero 💕"></textarea>
+      </div>
+      <div class="form-group">
         <label class="field-label">Lembrete (dia anterior)</label>
         <textarea id="configTemplateLembrete" rows="3" placeholder="Oi {nome}! Passando para confirmar seu horário amanhã às {hora} para {servico}. Posso confirmar? 💕"></textarea>
       </div>
@@ -1605,6 +1609,7 @@ window.removerServicoDoAgendamento = function(i) {
 
 const dados = {
   config: { nomeEmpresa:'My Studio Pro', nomeDono:'', logoBase64:'',
+    templateConfirmacao:'Oi {nome}! Seu agendamento para {servico} no dia {data} às {hora} foi confirmado! Te espero 💕',
     templateLembrete:'Oi {nome}! Passando para confirmar seu horário amanhã às {hora} para {servico}. Posso confirmar? 💕',
     templateDia:'Oi {nome}, hoje é o dia do seu {servico} às {hora}! Te espero ✨',
     templatePos:'Oi {nome}, obrigada pela confiança! Já pode agendar sua manutenção em 21 dias 💖',
@@ -2033,6 +2038,8 @@ function atualizarHeader(){
 function preencherConfig(){
   document.getElementById('configNomeEmpresa').value = dados.config.nomeEmpresa || '';
   document.getElementById('configNomeDono').value = dados.config.nomeDono || '';
+  const elConf = document.getElementById('configTemplateConfirmacao');
+  if(elConf) elConf.value = dados.config.templateConfirmacao || 'Oi {nome}! Seu agendamento para {servico} no dia {data} às {hora} foi confirmado! Te espero 💕';
   document.getElementById('configTemplateLembrete').value = dados.config.templateLembrete || '';
   document.getElementById('configTemplateDia').value = dados.config.templateDia || '';
   document.getElementById('configTemplatePos').value = dados.config.templatePos || '';
@@ -2111,8 +2118,10 @@ document.getElementById('formAjustes').addEventListener('submit', async e=>{
   } catch(err){ alert('Erro: '+err.message); btn.innerText='Salvar'; btn.disabled=false; }
 });
 window.salvarTemplates = async ()=>{
+  const tplConf = document.getElementById('configTemplateConfirmacao')?.value || '';
   const tplManut = document.getElementById('configTemplateManutencao')?.value || '';
   await setDoc(doc(db,'configuracoes',usuarioLogado.uid), {
+    templateConfirmacao: tplConf,
     templateLembrete: document.getElementById('configTemplateLembrete').value,
     templateDia: document.getElementById('configTemplateDia').value,
     templatePos: document.getElementById('configTemplatePos').value,
@@ -2862,7 +2871,7 @@ window.confirmarSolicitacao = async function(id){
       await deleteDoc(doc(db, 'publicProfiles', usuarioLogado.uid, 'reservasPendentes', s.reservaId)).catch(()=>{});
     }
     const servsNome = (s.servicos || []).map(x => x.nome).join(' + ');
-    const tpl = dados.config.templateLembrete || 'Oi {nome}! Seu horário para {servico} em {data} às {hora} está confirmado! 💕';
+    const tpl = dados.config.templateConfirmacao || 'Oi {nome}! Seu agendamento para {servico} no dia {data} às {hora} foi confirmado! Te espero 💕';
     const msg = aplicarTemplate(tpl, {
       nome: s.clienteNome,
       servico: servsNome,
@@ -5622,7 +5631,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=27', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=28', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
