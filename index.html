@@ -718,15 +718,15 @@ body.guia-ativo{padding-bottom:260px}
       </form>
     </div>
 
-    <div class="card">
-      <h3><i class="fas fa-image" style="color:var(--gold)"></i> Logo do Estúdio</h3>
+    <div class="card" id="cardLogoAjustes">
+      <h3><i class="fas fa-image" style="color:var(--gold)"></i> Foto de Perfil ou Logo</h3>
       <p style="font-size:.8rem;color:var(--text-soft);margin-bottom:12px;line-height:1.5">
-        Envie uma imagem quadrada (JPG ou PNG). Ela será comprimida automaticamente.
+        Envie sua foto de perfil ou o logo da empresa (JPG ou PNG). Ela será comprimida automaticamente.
       </p>
       <div class="logo-upload">
         <div class="logo-preview" id="logoPreview"><i class="fas fa-spa"></i></div>
         <div class="logo-actions">
-          <p>Aparece no topo e nos relatórios</p>
+          <p>Aparece no topo, no link de agendamento e nos relatórios</p>
           <div class="btn-row">
             <label for="inputLogo" class="btn btn-primary btn-sm" style="cursor:pointer;margin:0">
               <i class="fas fa-upload"></i> Enviar
@@ -958,13 +958,13 @@ body.guia-ativo{padding-bottom:260px}
       </button>
     </div>
 
-    <div class="card">
-      <h3><i class="fab fa-whatsapp" style="color:#25D366"></i> Suporte</h3>
+    <div class="card" id="cardSuporteAjustes">
+      <h3><i class="fab fa-whatsapp" style="color:#25D366"></i> Suporte no WhatsApp</h3>
       <p style="font-size:.82rem;color:var(--text-soft);margin-bottom:12px;line-height:1.4">
-        Dúvidas sobre sua conta ou liberação de acesso? Fale com a nossa equipe.
+        Precisa de ajuda com sua conta ou com o app? Chame nossa equipe no WhatsApp no momento que quiser.
       </p>
       <a href="https://wa.me/639661583887?text=Ol%C3%A1%2C+preciso+de+suporte+no+My+Studio+Pro" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-block" style="text-decoration:none;margin-bottom:8px">
-        <i class="fab fa-whatsapp" style="color:#25D366;font-size:1.15rem"></i> Falar com o Suporte
+        <i class="fab fa-whatsapp" style="color:#25D366;font-size:1.15rem"></i> Suporte no WhatsApp
       </a>
       <button type="button" class="btn btn-outline btn-block" onclick="iniciarGuiaPrimeiroAcesso(true)">
         <i class="fas fa-compass" style="color:var(--primary)"></i> Refazer o guia de primeiro acesso
@@ -4829,6 +4829,7 @@ document.addEventListener('click', () => {
 
 function getPassosGuia(){
   const perfilPreenchido = !!(dados.config.nomeEmpresa && dados.config.nomeEmpresa !== 'My Studio Pro' && dados.config.nomeDono);
+  const temLogo = !!(dados.config && dados.config.logoBase64);
   const temServico = dados.servicos && dados.servicos.length > 0;
   const temSlug = !!(dados.config && dados.config.slug);
 
@@ -4843,11 +4844,11 @@ function getPassosGuia(){
     },
     {
       tab: 'tab-ajustes',
-      targetId: 'cardServicosAjustes',
-      titulo: '2. Seu primeiro serviço',
-      desc: temServico
-        ? `Você já tem ${dados.servicos.length} ${dados.servicos.length===1 ? 'serviço cadastrado' : 'serviços cadastrados'}! Com isso, sua agenda já pode receber agendamentos. Pode adicionar outro ou avançar.`
-        : 'Toque em "Novo Serviço" para cadastrar seu primeiro atendimento com nome, duração e valor. Com um serviço cadastrado, sua agenda já pode receber agendamentos.'
+      targetId: 'cardLogoAjustes',
+      titulo: '2. Foto de perfil ou logo',
+      desc: temLogo
+        ? 'Sua foto/logo já está cadastrada! Ela aparece no topo do app, na página do seu link de agendamento e nos relatórios. Se quiser trocar, toque em Enviar ou avance.'
+        : 'Toque em "Enviar" para colocar a sua foto de perfil ou o logo da sua empresa. Ela aparece no topo do app e no seu link de agendamento para dar mais confiança às clientes.'
     },
     {
       tab: 'tab-ajustes',
@@ -4855,18 +4856,32 @@ function getPassosGuia(){
       titulo: '3. Seu link de agendamento',
       desc: temSlug
         ? 'Seu link público já está configurado aqui! Você pode copiar para colocar na bio do Instagram e mandar no WhatsApp — quem clica agenda sozinha no seu horário livre.'
-        : 'Ative o agendamento online, escolha o nome do seu link e salve. Esse é o link para colocar na bio e mandar para as clientes agendarem sozinhas nos seus horários livres.'
+        : 'Ative o agendamento online, escolha o nome do seu link, confira seus horários de manhã e tarde e salve. Esse é o link para colocar na bio e mandar para as clientes.'
+    },
+    {
+      tab: 'tab-ajustes',
+      targetId: 'cardServicosAjustes',
+      titulo: '4. Seu primeiro serviço',
+      desc: temServico
+        ? `Você já tem ${dados.servicos.length} ${dados.servicos.length===1 ? 'serviço cadastrado' : 'serviços cadastrados'}! Com isso, sua agenda já pode receber agendamentos. Pode adicionar outro ou avançar.`
+        : 'Toque em "Novo Serviço" para cadastrar seu primeiro atendimento com nome, duração e valor. Com um serviço cadastrado, sua agenda já pode receber agendamentos.'
+    },
+    {
+      tab: 'tab-ajustes',
+      targetId: 'cardSuporteAjustes',
+      titulo: '5. Suporte no WhatsApp e Guia',
+      desc: 'Sempre que precisar de ajuda, toque em <b>Suporte no WhatsApp</b> — você pode chamar nossa equipe no momento que quiser. E logo abaixo você pode <b>refazer todo este guia</b> sempre que precisar!'
     },
     {
       tab: 'tab-inicio',
       targetId: 'cardHojeInicio',
-      titulo: '4. Agenda de hoje e amanhã',
+      titulo: '6. Agenda de hoje e amanhã',
       desc: 'Sempre que abrir o aplicativo, você vê aqui os agendamentos de hoje e logo abaixo os de amanhã, já organizados por horário.'
     },
     {
       tab: 'tab-inicio',
       targetId: 'cardHojeInicio',
-      titulo: '5. Confirmação pelo WhatsApp',
+      titulo: '7. Confirmação pelo WhatsApp',
       desc: 'Em cada agendamento, o botão de WhatsApp envia a mensagem pronta que você configurou, já com nome, serviço e horário. Um clique, sem digitar nada.',
       aoEntrar: () => {
         const listaHoje = document.getElementById('listaHoje');
@@ -4892,7 +4907,7 @@ function getPassosGuia(){
     {
       tab: 'tab-inicio',
       targetId: 'alertaSolicitacoesInicio',
-      titulo: '6. Aviso de novo agendamento',
+      titulo: '8. Aviso de novo agendamento',
       desc: 'É exatamente assim que você será avisada quando uma cliente agendar pelo seu link da bio. Este cartão é só um exemplo — depois do guia, aparecem apenas pedidos reais.',
       aoEntrar: () => {
         const alerta = document.getElementById('alertaSolicitacoesInicio');
@@ -4911,7 +4926,7 @@ function getPassosGuia(){
     {
       tab: 'tab-inicio',
       targetId: 'cardManutencoes',
-      titulo: '7. Aviso de manutenção',
+      titulo: '9. Aviso de manutenção',
       desc: 'Dois dias antes de vencer a manutenção de uma cliente, o aviso aparece aqui automaticamente. O botão do WhatsApp já manda o lembrete com o seu link para ela remarcar.',
       aoEntrar: () => {
         const card = document.getElementById('cardManutencoes');
@@ -4939,13 +4954,13 @@ function getPassosGuia(){
     {
       tab: 'tab-inicio',
       targetId: 'actionGridInicio',
-      titulo: '8. Lançamentos e valores avulsos',
+      titulo: '10. Lançamentos e valores avulsos',
       desc: 'Na aba Lanç. você vê tudo que entrou e saiu. E em "Nova Entrada" você lança um valor fora da agenda — por exemplo, a cliente que veio fazer manutenção e pediu sobrancelha na hora.'
     },
     {
       tab: 'tab-inicio',
       targetId: 'summaryGridInicio',
-      titulo: '9. Divisão automática do dinheiro',
+      titulo: '11. Divisão automática do dinheiro',
       desc: 'A cada atendimento concluído, o app separa sozinho o que fica no Caixa da Empresa (para materiais e despesas) e o que é lucro seu em A Receber.'
     },
     {
@@ -5024,11 +5039,12 @@ function renderPassoGuia(direcao = 1){
 window.iniciarGuiaPrimeiroAcesso = function(reiniciar = false){
   if(!usuarioLogado || STUDIO_SLUG_PARAM) return;
   guiaEstado.ativo = true;
+  const totalPassos = getPassosGuia().length;
   if(reiniciar){
     guiaEstado.passo = 0;
   } else {
     const salvo = lerEstadoGuiaLocal(usuarioLogado.uid) || dados.config.guiaPrimeiroAcesso;
-    guiaEstado.passo = (salvo && typeof salvo.passo === 'number' && salvo.passo >= 0 && salvo.passo < 10) ? salvo.passo : 0;
+    guiaEstado.passo = (salvo && typeof salvo.passo === 'number' && salvo.passo >= 0 && salvo.passo < totalPassos) ? salvo.passo : 0;
   }
   renderPassoGuia(1);
 };
@@ -5056,7 +5072,7 @@ window.pularGuiaPrimeiroAcesso = function(){
 };
 
 window.concluirGuiaPrimeiroAcesso = function(){
-  salvarEstadoGuia('concluido', 9);
+  salvarEstadoGuia('concluido', getPassosGuia().length - 1);
   fecharGuiaUI();
   abrirAba('tab-agenda', true);
 };
@@ -5104,7 +5120,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=21', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=22', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
