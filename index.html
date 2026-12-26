@@ -410,7 +410,7 @@ body.guia-ativo{padding-bottom:260px}
   display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;transition:all .15s;background:var(--surface)}
 .pb-service-item:hover{border-color:var(--primary)}
 .pb-service-item.selected{border-color:var(--primary);background:var(--primary-light);box-shadow:0 2px 8px rgba(183,110,121,.15)}
-.pb-day-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding-right:2px}
+.pb-day-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
 .pb-day-pill{border:1px solid var(--border);border-radius:12px;padding:10px 6px;text-align:center;cursor:pointer;
   background:var(--surface);transition:all .15s}
 .pb-day-pill:hover{border-color:var(--primary)}
@@ -1438,6 +1438,21 @@ body.guia-ativo{padding-bottom:260px}
   </div>
 </div>
 
+<!-- ===== MODAL ENVIAR WHATSAPP (100% COMPATÍVEL COM IPHONE/IOS) ===== -->
+<div class="modal-overlay" id="waConfirmacaoModal" onclick="if(event.target===this) fecharModais()">
+  <div class="modal" style="max-width:380px;text-align:center">
+    <div id="waConfirmacaoIcon" style="width:56px;height:56px;border-radius:50%;background:var(--success-light);color:var(--success-dark);display:flex;align-items:center;justify-content:center;font-size:1.5rem;margin:0 auto 12px">
+      <i class="fas fa-check"></i>
+    </div>
+    <h2 id="waConfirmacaoTitulo" style="font-size:1.15rem;margin-bottom:6px;justify-content:center">Agendamento confirmado!</h2>
+    <p id="waConfirmacaoDesc" style="font-size:.84rem;color:var(--text-soft);margin-bottom:16px;line-height:1.45"></p>
+    <a id="waConfirmacaoLink" href="#" target="_blank" rel="noopener noreferrer" onclick="setTimeout(()=>fecharModais(), 200)" class="btn btn-block" style="background:#25D366;color:#fff;text-decoration:none;margin-bottom:10px;padding:13px 16px;font-weight:700">
+      <i class="fab fa-whatsapp" style="font-size:1.15rem"></i> <span id="waConfirmacaoBtnTexto">Enviar confirmação no WhatsApp</span>
+    </a>
+    <button type="button" class="btn btn-outline btn-block" onclick="fecharModais()">Agora não</button>
+  </div>
+</div>
+
 <!-- ===== MODAL CALENDÁRIO CUSTOMIZADO ===== -->
 <div class="modal-overlay" id="customDateModal" onclick="if(event.target===this) fecharCustomDate()">
   <div class="modal" style="max-width:380px">
@@ -1628,7 +1643,7 @@ document.querySelectorAll('.nav-item').forEach(item=>{
   item.addEventListener('click', e=>{ e.preventDefault(); abrirAba(item.dataset.target, true); });
 });
 window.addEventListener('popstate', e=>{
-  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal','instalarAppModal']
+  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal','instalarAppModal','waConfirmacaoModal']
     .forEach(id=>document.getElementById(id)?.classList.remove('show'));
   const target = (e.state && e.state.tab) || (location.hash.startsWith('#tab-') ? location.hash.substring(1) : 'tab-inicio');
   abrirAba(target, false);
@@ -2854,7 +2869,14 @@ window.confirmarSolicitacao = async function(id){
       data: fmtData(s.data),
       hora: s.horaInicio
     });
-    abrirWa(s.clienteWhatsapp, msg);
+    abrirModalEnviarWa({
+      tipo: 'sucesso',
+      titulo: 'Agendamento confirmado!',
+      desc: `${s.clienteNome} · ${fmtData(s.data)} às ${s.horaInicio}<br>Toque abaixo para avisar a cliente no WhatsApp:`,
+      btnTexto: 'Enviar confirmação no WhatsApp',
+      tel: s.clienteWhatsapp,
+      msg
+    });
   } catch(e){
     alert('Erro ao confirmar solicitação: ' + e.message);
   }
@@ -2871,10 +2893,15 @@ window.recusarSolicitacao = async function(id){
     if(s.reservaId){
       await deleteDoc(doc(db, 'publicProfiles', usuarioLogado.uid, 'reservasPendentes', s.reservaId)).catch(()=>{});
     }
-    if(confirm('Horário liberado! Deseja abrir o WhatsApp para enviar uma mensagem educada sugerindo outro horário?')){
-      const msg = `Oi ${s.clienteNome}! Recebi seu pedido de agendamento para ${fmtData(s.data)} às ${s.horaInicio}, mas infelizmente não vou conseguir te atender nesse horário. Podemos escolher outro dia ou horário? 💕`;
-      abrirWa(s.clienteWhatsapp, msg);
-    }
+    const msg = `Oi ${s.clienteNome}! Recebi seu pedido de agendamento para ${fmtData(s.data)} às ${s.horaInicio}, mas infelizmente não vou conseguir te atender nesse horário. Podemos escolher outro dia ou horário? 💕`;
+    abrirModalEnviarWa({
+      tipo: 'aviso',
+      titulo: 'Horário liberado!',
+      desc: `A solicitação de ${s.clienteNome} foi recusada. Deseja enviar uma mensagem educada sugerindo outro horário?`,
+      btnTexto: 'Avisar cliente no WhatsApp',
+      tel: s.clienteWhatsapp,
+      msg
+    });
   } catch(e){
     alert('Erro ao recusar solicitação: ' + e.message);
   }
@@ -4084,10 +4111,52 @@ function telefoneWa(tel){
   if(!d.startsWith('55')) d = '55'+d;
   return d;
 }
+function abrirModalEnviarWa({ tipo='sucesso', titulo='Pronto!', desc='', btnTexto='Abrir WhatsApp', tel='', msg='' }){
+  const n = telefoneWa(tel);
+  const modal = document.getElementById('waConfirmacaoModal');
+  const link = document.getElementById('waConfirmacaoLink');
+  const icon = document.getElementById('waConfirmacaoIcon');
+  if(!modal || !link) return;
+
+  if(icon){
+    if(tipo === 'aviso'){
+      icon.style.background = 'var(--surface-2)';
+      icon.style.color = 'var(--primary-dark)';
+      icon.innerHTML = '<i class="fas fa-calendar-times"></i>';
+    } else {
+      icon.style.background = 'var(--success-light)';
+      icon.style.color = 'var(--success-dark)';
+      icon.innerHTML = '<i class="fas fa-check"></i>';
+    }
+  }
+  document.getElementById('waConfirmacaoTitulo').innerText = titulo;
+  document.getElementById('waConfirmacaoDesc').innerHTML = desc;
+  document.getElementById('waConfirmacaoBtnTexto').innerText = btnTexto;
+
+  if(n){
+    link.href = `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
+    link.style.display = 'flex';
+  } else {
+    link.style.display = 'none';
+  }
+  modal.classList.add('show');
+}
+
 function abrirWa(tel, msg){
   const n = telefoneWa(tel);
   if(!n){ alert('Cliente sem telefone cadastrado.'); return; }
-  window.open(`https://wa.me/${n}?text=${encodeURIComponent(msg)}`, '_blank');
+  const url = `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
+  const win = window.open(url, '_blank');
+  if(!win){
+    abrirModalEnviarWa({
+      tipo: 'sucesso',
+      titulo: 'Abrir WhatsApp',
+      desc: 'Toque no botão abaixo para abrir a conversa com a mensagem pronta:',
+      btnTexto: 'Abrir conversa no WhatsApp',
+      tel,
+      msg
+    });
+  }
 }
 window.whatsappLembrete = function(id){
   const a = dados.agendamentos.find(x=>x.id===id); if(!a) return;
@@ -4111,7 +4180,7 @@ window.whatsappCliente = function(id){
 
 /* ---------- MODAIS FECHAR ---------- */
 window.fecharModais = function(){
-  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal','instalarAppModal']
+  ['agendamentoModal','concluirModal','entradaModal','gastoModal','servicoModal','clienteModal','fichaClienteModal','instalarAppModal','waConfirmacaoModal']
     .forEach(id=>document.getElementById(id)?.classList.remove('show'));
   if(location.hash==='#modal') history.back();
   if(typeof guiaEstado !== 'undefined' && guiaEstado.ativo){
@@ -5553,7 +5622,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=26', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=27', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
