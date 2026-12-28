@@ -2038,23 +2038,8 @@ function iniciar(uid){
     dados.transacoes.sort((a,b)=>new Date(b.data)-new Date(a.data));
     atualizarDashboard(); renderLancamentos();
   }));
-  let solicitacoesIniciaisCarregadas = false;
-  const solicitacoesConhecidasIds = new Set();
   unsubs.push(onSnapshot(collection(db,'users',uid,'solicitacoesAgendamento'), snap=>{
-    let chegouNova = false;
-    dados.solicitacoes=[];
-    snap.forEach(d=>{
-      const item = {id:d.id,...d.data()};
-      dados.solicitacoes.push(item);
-      if(!solicitacoesConhecidasIds.has(d.id)){
-        solicitacoesConhecidasIds.add(d.id);
-        if(solicitacoesIniciaisCarregadas && (item.status === 'pendente' || item.status === 'agendado')){
-          chegouNova = true;
-        }
-      }
-    });
-    solicitacoesIniciaisCarregadas = true;
-    if(chegouNova) tocarSomNovoAgendamento();
+    dados.solicitacoes=[]; snap.forEach(d=>dados.solicitacoes.push({id:d.id,...d.data()}));
     processarSolicitacoesRecebidas(uid);
     renderSolicitacoes();
   }, err=>{
@@ -2318,46 +2303,6 @@ function dispararPushNovoAgendamento(uid, { clienteNome, servicos, data, hora })
         url: baseUrl
       })
     }).catch(()=>{});
-  } catch(e){}
-}
-
-/* ---------- SOM CARACTERÍSTICO DE NOVO AGENDAMENTO ---------- */
-let mspAudioCtx = null;
-function desbloquearAudioApp(){
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if(!AC) return;
-    if(!mspAudioCtx) mspAudioCtx = new AC();
-    if(mspAudioCtx.state === 'suspended') mspAudioCtx.resume().catch(()=>{});
-  } catch(e){}
-}
-['click','touchstart'].forEach(ev => document.addEventListener(ev, desbloquearAudioApp, { once: true, passive: true }));
-
-function tocarSomNovoAgendamento(){
-  try {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if(!AC) return;
-    if(!mspAudioCtx) mspAudioCtx = new AC();
-    if(mspAudioCtx.state === 'suspended') mspAudioCtx.resume().catch(()=>{});
-    const ctx = mspAudioCtx;
-    const agora = ctx.currentTime;
-    const notas = [
-      { freq: 880, ini: 0, dur: 0.16 },
-      { freq: 1174.66, ini: 0.14, dur: 0.28 }
-    ];
-    notas.forEach(n => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(n.freq, agora + n.ini);
-      gain.gain.setValueAtTime(0.001, agora + n.ini);
-      gain.gain.exponentialRampToValueAtTime(0.22, agora + n.ini + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, agora + n.ini + n.dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(agora + n.ini);
-      osc.stop(agora + n.ini + n.dur + 0.02);
-    });
   } catch(e){}
 }
 
@@ -5868,7 +5813,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=30', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=31', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
