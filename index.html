@@ -822,6 +822,19 @@ body.guia-ativo{padding-bottom:260px}
         </div>
       </div>
 
+      <div id="pushNotifBox" style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+          <span style="font-size:.82rem;font-weight:700;color:var(--text)"><i class="fas fa-bell" style="color:var(--primary)"></i> Notificações no celular</span>
+          <span id="pushStatusTag" class="tag tag-slate">Desativada</span>
+        </div>
+        <p id="pushStatusDesc" style="font-size:.76rem;color:var(--text-soft);line-height:1.4;margin-bottom:10px">
+          Receba um alerta nativo no seu celular assim que uma cliente pedir um horário pelo seu link (mesmo com o app fechado).
+        </p>
+        <button type="button" class="btn btn-primary btn-sm btn-block" id="btnAtivarPush" onclick="ativarNotificacoesPush()">
+          <i class="fas fa-bell"></i> Ativar notificações neste celular
+        </button>
+      </div>
+
       <div class="divider"></div>
       <div style="font-size:.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px">
         Passo 2 · Contato e regras
@@ -1529,6 +1542,12 @@ import {
   getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import {
+  getMessaging, getToken, isSupported as isMessagingSupported
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
+
+const VAPID_PUBLIC_KEY = "BOXZPoRAh7l3RWHhzwL1eA0Rdvv30y5k4V0RAMHzEe46DIvllxZqvxpJGXUqoWyaYPH5DyFx7NAK-Xm6gkUfN_s";
+const PUSH_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwTp0aLwsBfTRbnEjaG2w6gr5snYgkdGQOd2VHiDl3tvwWL-7kNG5a9i8F4vxqwzs685w/exec";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAKRMQviCYn7IaaUAituwkFlx0wHVeR0uY",
@@ -1992,6 +2011,8 @@ function iniciar(uid){
       templateLembrete:dados.config.templateLembrete, templateDia:dados.config.templateDia, templatePos:dados.config.templatePos};
     atualizarHeader(); preencherConfig();
     if(typeof verificarAutoInicioGuia === 'function') verificarAutoInicioGuia(uid);
+    if(typeof atualizarUINotificacoesPush === 'function') atualizarUINotificacoesPush();
+    if(typeof sincronizarTokenPushSilencioso === 'function') sincronizarTokenPushSilencioso(uid);
   }));
   unsubs.push(onSnapshot(query(collection(db,'servicos'), where('uid','==',uid)), snap=>{
     dados.servicos=[]; snap.forEach(d=>dados.servicos.push({id:d.id,...d.data()}));
@@ -2144,6 +2165,161 @@ window.salvarTemplates = async ()=>{
   }, {merge:true});
   alert('Templates salvos ✓');
 };
+
+/* ---------- NOTIFICAÇÕES PUSH NATIVAS (FCM + APPS SCRIPT) ---------- */
+function tokenParaDocId(tok){
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for(let i = 0; i < tok.length; i++){
+    const ch = tok.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 'tok_' + (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+}
+
+function isIosForaDaTelaInicial(){
+  const ua = navigator.userAgent || '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  return isIos && !standalone;
+}
+
+function atualizarUINotificacoesPush(){
+  const tag = document.getElementById('pushStatusTag');
+  const desc = document.getElementById('pushStatusDesc');
+  const btn = document.getElementById('btnAtivarPush');
+  if(!tag || !desc || !btn) return;
+
+  if(isIosForaDaTelaInicial()){
+    tag.className = 'tag tag-slate';
+    tag.innerText = 'Instale primeiro';
+    desc.innerHTML = 'No iPhone, para receber notificações com o app fechado, primeiro adicione o <b>My Studio Pro</b> na Tela de Início.';
+    btn.className = 'btn btn-outline btn-sm btn-block';
+    btn.innerHTML = '<i class="fas fa-mobile-alt"></i> Ver como instalar no iPhone';
+    btn.onclick = () => abrirModalInstalarApp();
+    return;
+  }
+
+  if(!('Notification' in window) || !('serviceWorker' in navigator)){
+    tag.className = 'tag tag-slate';
+    tag.innerText = 'Indisponível';
+    desc.innerText = 'Este navegador não suporta notificações push.';
+    btn.style.display = 'none';
+    return;
+  }
+
+  btn.style.display = 'flex';
+  btn.onclick = () => ativarNotificacoesPush();
+
+  if(Notification.permission === 'granted'){
+    tag.className = 'tag tag-green';
+    tag.innerText = 'Ativada ✓';
+    desc.innerText = 'Você receberá alertas nativos neste celular sempre que uma cliente agendar pelo seu link.';
+    btn.className = 'btn btn-outline btn-sm btn-block';
+    btn.innerHTML = '<i class="fas fa-sync-alt"></i> Revalidar notificações neste celular';
+  } else if(Notification.permission === 'denied'){
+    tag.className = 'tag tag-red';
+    tag.innerText = 'Bloqueada';
+    desc.innerText = 'As notificações foram bloqueadas no navegador. Para ativar, libere as notificações nas configurações do site no seu celular.';
+    btn.className = 'btn btn-outline btn-sm btn-block';
+    btn.innerHTML = '<i class="fas fa-bell-slash"></i> Notificações bloqueadas';
+  } else {
+    tag.className = 'tag tag-slate';
+    tag.innerText = 'Desativada';
+    desc.innerText = 'Receba um alerta nativo no seu celular assim que uma cliente pedir um horário pelo seu link (mesmo com o app fechado).';
+    btn.className = 'btn btn-primary btn-sm btn-block';
+    btn.innerHTML = '<i class="fas fa-bell"></i> Ativar notificações neste celular';
+  }
+}
+
+async function registrarESalvarTokenPush(uid){
+  if(!uid) return false;
+  const supported = await isMessagingSupported().catch(() => false);
+  if(!supported) return false;
+
+  const reg = await navigator.serviceWorker.ready;
+  const messaging = getMessaging(app);
+  const token = await getToken(messaging, {
+    vapidKey: VAPID_PUBLIC_KEY,
+    serviceWorkerRegistration: reg
+  });
+  if(!token) return false;
+
+  const docId = tokenParaDocId(token);
+  await setDoc(doc(db, 'users', uid, 'pushTokens', docId), {
+    token,
+    atualizadoEm: serverTimestamp(),
+    plataforma: navigator.userAgent ? navigator.userAgent.slice(0, 120) : ''
+  }, { merge: true });
+  return true;
+}
+
+let pushTokenSincronizadoUid = '';
+async function sincronizarTokenPushSilencioso(uid){
+  if(!uid || pushTokenSincronizadoUid === uid) return;
+  if(!('Notification' in window) || Notification.permission !== 'granted') return;
+  pushTokenSincronizadoUid = uid;
+  try {
+    await registrarESalvarTokenPush(uid);
+  } catch(e){
+    console.warn('[Push] Aviso ao sincronizar token:', e);
+  }
+}
+
+window.ativarNotificacoesPush = async function(){
+  if(!usuarioLogado) return;
+  if(isIosForaDaTelaInicial()){
+    abrirModalInstalarApp();
+    return;
+  }
+  if(!('Notification' in window)){
+    alert('Este navegador não suporta notificações push.');
+    return;
+  }
+  const btn = document.getElementById('btnAtivarPush');
+  const orig = btn ? btn.innerHTML : '';
+  if(btn){ btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Ativando...'; btn.disabled = true; }
+  try {
+    const perm = await Notification.requestPermission();
+    atualizarUINotificacoesPush();
+    if(perm !== 'granted'){
+      alert('Permissão não concedida. Para receber alertas no celular, permita as notificações quando o navegador perguntar.');
+      return;
+    }
+    const ok = await registrarESalvarTokenPush(usuarioLogado.uid);
+    atualizarUINotificacoesPush();
+    if(ok){
+      alert('Notificações ativadas com sucesso neste celular! 🔔\n\nVocê será avisada automaticamente sempre que uma cliente agendar pelo seu link.');
+    } else {
+      alert('Não foi possível concluir o registro neste navegador. Tente abrir o app instalado na tela inicial.');
+    }
+  } catch(err){
+    console.warn('[Push] Erro ao ativar:', err);
+    alert('Não foi possível ativar notificações agora: ' + (err.message || err));
+  } finally {
+    if(btn){ btn.disabled = false; atualizarUINotificacoesPush(); }
+  }
+};
+
+function dispararPushNovoAgendamento(uid, { clienteNome, servicos, data, hora }){
+  if(!uid || !PUSH_WEBHOOK_URL) return;
+  try {
+    const baseUrl = window.location.origin + window.location.pathname + '#tab-agenda';
+    fetch(PUSH_WEBHOOK_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        uid,
+        titulo: 'Novo agendamento! 📅',
+        corpo: `${clienteNome} pediu ${servicos} para ${fmtData(data)} às ${hora}`,
+        url: baseUrl
+      })
+    }).catch(()=>{});
+  } catch(e){}
+}
 
 /* ---------- SOM CARACTERÍSTICO DE NOVO AGENDAMENTO ---------- */
 let mspAudioCtx = null;
@@ -5252,6 +5428,12 @@ window.pbEnviarSolicitacao = async function(e){
     localStorage.setItem(spamKey, JSON.stringify(historico));
 
     const servNomes = pbState.selecionados.map(s => s.nome).join(' + ');
+    dispararPushNovoAgendamento(pbState.uid, {
+      clienteNome: nome,
+      servicos: servNomes,
+      data: pbState.dataSelecionada,
+      hora: pbState.horaSelecionada
+    });
     const waStudio = pbState.perfil.whatsappStudio;
     const msgWa = exigiuSinal
       ? encodeURIComponent(`Olá! Fiz um pedido de agendamento e estou enviando o comprovante do sinal via Pix:\n• Serviço: ${servNomes}\n• Data: ${fmtData(pbState.dataSelecionada)} às ${pbState.horaSelecionada}\n• Sinal (${sinalPercentual}%): ${fmt(valorSinal)}\n• Nome: ${nome}`)
@@ -5686,7 +5868,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=29', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=30', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;

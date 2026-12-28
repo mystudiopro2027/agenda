@@ -3,7 +3,7 @@
    Versão: v1 (sempre que mudar o app, aumente esse número)
    ===================================================== */
 
-const CACHE_NAME = 'my-studio-pro-v29';
+const CACHE_NAME = 'my-studio-pro-v30';
 
 const ARQUIVOS_CACHE = [
   './',
@@ -57,12 +57,14 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
-  // Ignora chamadas do Firebase
+  // Ignora chamadas do Firebase e Webhooks externos
   if (request.url.includes('firestore.googleapis.com') ||
       request.url.includes('firebaseio.com') ||
       request.url.includes('identitytoolkit.googleapis.com') ||
       request.url.includes('securetoken.googleapis.com') ||
-      request.url.includes('firebaseinstallations.googleapis.com')) {
+      request.url.includes('firebaseinstallations.googleapis.com') ||
+      request.url.includes('fcmregistrations.googleapis.com') ||
+      request.url.includes('script.google.com')) {
     return;
   }
 
@@ -123,4 +125,48 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
+});
+
+/* ---------- NOTIFICAÇÕES PUSH NATIVAS (FCM) ---------- */
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (e) {
+    payload = { notification: { title: 'My Studio Pro', body: event.data ? event.data.text() : 'Novo agendamento recebido!' } };
+  }
+
+  const notif = payload.notification || {};
+  const data = payload.data || {};
+  const title = notif.title || data.title || 'Novo agendamento!';
+  const body = notif.body || data.body || 'Uma cliente solicitou um horário pelo seu link.';
+  const url = data.url || './#tab-agenda';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: './icone-192.png',
+      badge: './icone-192.png',
+      tag: 'msp-agendamento-' + Date.now(),
+      renotify: true,
+      data: { url }
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || './#tab-agenda';
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          try { client.navigate(targetUrl); } catch (e) {}
+          return;
+        }
+      }
+      if (clients.openWindow) return clients.openWindow(targetUrl);
+    })
+  );
 });
