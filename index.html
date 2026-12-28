@@ -915,7 +915,7 @@ body.guia-ativo{padding-bottom:260px}
       <div style="font-size:.72rem;font-weight:700;color:var(--primary-dark);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">
         Passo 3 · Horários e dias bloqueados
       </div>
-      <label class="field-label" style="margin-bottom:8px">Horários de trabalho (adicione 2 faixas para pausa de almoço)</label>
+      <label class="field-label" style="margin-bottom:8px">Horários de atendimento (o horário final é o último horário para agendar)</label>
       <div id="pubHorariosTrabalhoList"></div>
 
       <div class="divider"></div>
@@ -2017,8 +2017,23 @@ function iniciar(uid){
     dados.transacoes.sort((a,b)=>new Date(b.data)-new Date(a.data));
     atualizarDashboard(); renderLancamentos();
   }));
+  let solicitacoesIniciaisCarregadas = false;
+  const solicitacoesConhecidasIds = new Set();
   unsubs.push(onSnapshot(collection(db,'users',uid,'solicitacoesAgendamento'), snap=>{
-    dados.solicitacoes=[]; snap.forEach(d=>dados.solicitacoes.push({id:d.id,...d.data()}));
+    let chegouNova = false;
+    dados.solicitacoes=[];
+    snap.forEach(d=>{
+      const item = {id:d.id,...d.data()};
+      dados.solicitacoes.push(item);
+      if(!solicitacoesConhecidasIds.has(d.id)){
+        solicitacoesConhecidasIds.add(d.id);
+        if(solicitacoesIniciaisCarregadas && (item.status === 'pendente' || item.status === 'agendado')){
+          chegouNova = true;
+        }
+      }
+    });
+    solicitacoesIniciaisCarregadas = true;
+    if(chegouNova) tocarSomNovoAgendamento();
     processarSolicitacoesRecebidas(uid);
     renderSolicitacoes();
   }, err=>{
@@ -2129,6 +2144,46 @@ window.salvarTemplates = async ()=>{
   }, {merge:true});
   alert('Templates salvos ✓');
 };
+
+/* ---------- SOM CARACTERÍSTICO DE NOVO AGENDAMENTO ---------- */
+let mspAudioCtx = null;
+function desbloquearAudioApp(){
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    if(!mspAudioCtx) mspAudioCtx = new AC();
+    if(mspAudioCtx.state === 'suspended') mspAudioCtx.resume().catch(()=>{});
+  } catch(e){}
+}
+['click','touchstart'].forEach(ev => document.addEventListener(ev, desbloquearAudioApp, { once: true, passive: true }));
+
+function tocarSomNovoAgendamento(){
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    if(!mspAudioCtx) mspAudioCtx = new AC();
+    if(mspAudioCtx.state === 'suspended') mspAudioCtx.resume().catch(()=>{});
+    const ctx = mspAudioCtx;
+    const agora = ctx.currentTime;
+    const notas = [
+      { freq: 880, ini: 0, dur: 0.16 },
+      { freq: 1174.66, ini: 0.14, dur: 0.28 }
+    ];
+    notas.forEach(n => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, agora + n.ini);
+      gain.gain.setValueAtTime(0.001, agora + n.ini);
+      gain.gain.exponentialRampToValueAtTime(0.22, agora + n.ini + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, agora + n.ini + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(agora + n.ini);
+      osc.stop(agora + n.ini + n.dur + 0.02);
+    });
+  } catch(e){}
+}
 
 /* ---------- LINK PÚBLICO DE AGENDAMENTO (AJUSTES + SYNC) ---------- */
 const SLUGS_RESERVADOS = ['admin','login','app','api','suporte','mystudiopro','agendar','cadastro'];
@@ -5003,7 +5058,7 @@ function calcularSlotsLivres(dataIso, intervalosOcupados){
   for(const fx of faixas){
     const fxIni = horaParaMinutos(fx.inicio);
     const fxFim = horaParaMinutos(fx.fim);
-    for(let slot = fxIni; slot + duracaoTotalMin + intervaloMin <= fxFim; slot += 15){
+    for(let slot = fxIni; slot <= fxFim; slot += 15){
       if(dataIso === sp.isoData && slot < minPermitidoHoje) continue;
       if(dataIso < sp.isoData) continue;
 
@@ -5631,7 +5686,7 @@ document.getElementById('installAppBtn')?.addEventListener('click', async () => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=28', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=29', { updateViaCache: 'none' });
       reg.update();
       reg.addEventListener('updatefound', () => {
         const novo = reg.installing;
